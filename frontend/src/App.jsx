@@ -1,22 +1,25 @@
 import "./App.css";
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
-import Footer from "./components/common/Footer";
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
+
+import Navbar from "./components/common/Navbar";
+import Home from "./components/common/Home";
 import Login from "./components/common/Login";
 import SignUp from "./components/common/SignUp";
-import Home from "./components/common/Home";
-import AdminHome from "./components/admin/AdminHome";
+import About from "./components/common/About";
+import Footer from "./components/common/Footer";
+import ProtectedRoute from "./components/common/ProtectedRoute";
 import UserHome from "./components/user/UserHome";
 import BookingStatus from "./components/user/BookingStatus";
 import BookingHistory from "./components/user/BookingHistory";
-import About from "./components/common/About";
-import ProtectedRoute from "./components/common/ProtectedRoute";
+import AdminHome from "./components/admin/AdminHome";
 
 function App() {
-  const userLoggedIn = !!localStorage.getItem("user");
-
   return (
     <div className="App">
       <Router>
+        <Navbar />
         <div className="content">
           <Routes>
             <Route path="/" element={<Home />} />
@@ -27,7 +30,7 @@ function App() {
             <Route
               path="/user"
               element={
-                <ProtectedRoute isAuthenticated={userLoggedIn}>
+                <ProtectedRoute allowedRoles={["user"]}>
                   <UserHome />
                 </ProtectedRoute>
               }
@@ -35,7 +38,7 @@ function App() {
             <Route
               path="/booking-status"
               element={
-                <ProtectedRoute isAuthenticated={userLoggedIn}>
+                <ProtectedRoute allowedRoles={["user"]}>
                   <BookingStatus />
                 </ProtectedRoute>
               }
@@ -43,7 +46,7 @@ function App() {
             <Route
               path="/booking-history"
               element={
-                <ProtectedRoute isAuthenticated={userLoggedIn}>
+                <ProtectedRoute allowedRoles={["user"]}>
                   <BookingHistory />
                 </ProtectedRoute>
               }
@@ -51,14 +54,16 @@ function App() {
             <Route
               path="/admin"
               element={
-                <ProtectedRoute isAuthenticated={userLoggedIn}>
+                <ProtectedRoute allowedRoles={["admin"]}>
                   <AdminHome />
                 </ProtectedRoute>
               }
             />
+            <Route path="*" element={<Home />} />
           </Routes>
         </div>
         <Footer />
+        <ToastContainer position="top-right" autoClose={3000} />
       </Router>
     </div>
   );

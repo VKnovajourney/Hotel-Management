@@ -1,16 +1,34 @@
 const express = require("express");
 const roomModel = require("../models/roomModel");
+const { verifyToken, requireAdmin } = require("../middlewares/authMiddleware");
 
 const router = express.Router();
 
-// Add Room using .save()
-router.post("/addroom", async (req, res) => {
+// Add Room (Admin only)
+router.post("/addroom", verifyToken, requireAdmin, async (req, res) => {
     try {
-        const newRoom = new roomModel(req.body);
+        const { roomNumber, roomType, price, maxCount, description, imageUrls, isAvailable } = req.body;
+
+        const newRoom = new roomModel({
+            roomNumber,
+            roomType,
+            price,
+            maxCount,
+            description,
+            imageUrls,
+            isAvailable,
+        });
         const room = await newRoom.save();
         res.status(201).send(room);
     } catch (error) {
-        res.status(500).send(error);
+        if (error.name === "ValidationError") {
+            return res.status(400).send({ msg: error.message, status: false });
+        }
+        if (error.code === 11000) {
+            return res.status(409).send({ msg: "Room number already exists", status: false });
+        }
+        console.error(error);
+        res.status(500).send({ msg: "Internal server error", status: false });
     }
 });
 
@@ -20,7 +38,8 @@ router.get("/getallrooms", async (req, res) => {
         const rooms = await roomModel.find({});
         res.status(200).send(rooms);
     } catch (error) {
-        res.status(500).send(error);
+        console.error(error);
+        res.status(500).send({ msg: "Internal server error", status: false });
     }
 });
 

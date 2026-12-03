@@ -10,11 +10,6 @@ const UserSchema = new mongoose.Schema(
             type: String,
             required: true,
         },
-        email: {
-            type: String,
-            required: true,
-            unique: true,
-        },
         password: {
             type: String,
             required: true,
@@ -29,8 +24,16 @@ const UserSchema = new mongoose.Schema(
         },
         role: {
             type: String,
-            default: "user", // "user" or "admin"
+            enum: ["user", "admin"],
+            default: "user",
             required: true,
+        },
+        email: {
+            type: String,
+            required: true,
+            unique: true,
+            lowercase: true,
+            trim: true,
         },
     },
     { timestamps: true }

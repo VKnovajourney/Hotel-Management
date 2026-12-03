@@ -8,32 +8,50 @@ const router = express.Router();
 // Register User
 router.post("/SignUp", async (req, res) => {
     try {
-        const { name, number, email, password, gender, age, role } = req.body;
+        const { name, number, email, password, gender, age } = req.body;
 
-        const existingUser = await userModel.findOne({ email });
+        if (!name || !number || !email || !password || !gender || age === undefined) {
+            return res
+                .status(400)
+                .send({ msg: "All fields are required", status: false });
+        }
+
+        const normalizedEmail = email.trim().toLowerCase();
+        const existingUser = await userModel.findOne({ email: normalizedEmail });
         if (existingUser) {
             return res
                 .status(400)
                 .send({ msg: "Email already registered", status: false });
         }
 
-        const saltRounds = 10;
-        const hashedPassword = await bcrypt.hash(password, saltRounds);
+        const hashedPassword = await bcrypt.hash(password, 10);
 
         const newUser = await userModel.create({
             name,
             number,
-            email,
+            email: normalizedEmail,
             password: hashedPassword,
             gender,
             age,
-            role: role || "user",
+            role: "user",
         });
 
-        res.status(200).send({ msg: "User registered successfully", user: newUser });
+        res.status(201).send({
+            msg: "User registered successfully",
+            status: true,
+            user: {
+                id: newUser._id,
+                name: newUser.name,
+                email: newUser.email,
+                role: newUser.role,
+            },
+        });
     } catch (error) {
+        if (error.name === "ValidationError") {
+            return res.status(400).send({ msg: error.message, status: false });
+        }
         console.error(error);
-        res.status(500).send({ msg: "Internal server error" });
+        res.status(500).send({ msg: "Internal server error", status: false });
     }
 });
 
@@ -42,7 +60,13 @@ router.post("/Login", async (req, res) => {
     try {
         const { email, password } = req.body;
 
-        const user = await userModel.findOne({ email });
+        if (!email || !password) {
+            return res
+                .status(400)
+                .send({ msg: "Email and password are required", status: false });
+        }
+
+        const user = await userModel.findOne({ email: email.trim().toLowerCase() });
         if (!user) {
             return res.status(404).send({ msg: "User not found", status: false });
         }
@@ -60,6 +84,7 @@ router.post("/Login", async (req, res) => {
 
         res.status(200).send({
             msg: "Login successful",
+            status: true,
             token,
             user: {
                 id: user._id,
@@ -70,7 +95,7 @@ router.post("/Login", async (req, res) => {
         });
     } catch (error) {
         console.error(error);
-        res.status(500).send({ msg: "Internal server error" });
+        res.status(500).send({ msg: "Internal server error", status: false });
     }
 });
 

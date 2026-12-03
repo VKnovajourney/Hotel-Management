@@ -13,11 +13,11 @@ const BookingSchema = new mongoose.Schema(
             required: true,
         },
         fromDate: {
-            type: String,
+            type: Date,
             required: true,
         },
         toDate: {
-            type: String,
+            type: Date,
             required: true,
         },
         totalAmount: {
@@ -30,7 +30,8 @@ const BookingSchema = new mongoose.Schema(
         },
         status: {
             type: String,
-            default: "booked", // "booked" or "cancelled"
+            enum: ["booked", "cancelled"],
+            default: "booked",
         },
     },
     { timestamps: true }
