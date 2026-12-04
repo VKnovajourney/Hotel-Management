@@ -1,7 +1,12 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import api, { getErrorMessage } from "../../utils/api";
+import {
+  evaluatePassword,
+  PASSWORD_POLICY_ERROR,
+} from "../../utils/passwordRules";
+import PasswordChecklist from "./PasswordChecklist";
 
 function SignUp() {
   const navigate = useNavigate();
@@ -15,6 +20,11 @@ function SignUp() {
   });
   const [loading, setLoading] = useState(false);
 
+  const { ruleStatus, isValid: isPasswordValid } = useMemo(
+    () => evaluatePassword(formData.password),
+    [formData.password]
+  );
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -22,6 +32,11 @@ function SignUp() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (!isPasswordValid) {
+      toast.error(PASSWORD_POLICY_ERROR);
+      return;
+    }
 
     const parsedAge = Number(formData.age);
     if (Number.isNaN(parsedAge) || parsedAge < 18) {
@@ -109,11 +124,15 @@ function SignUp() {
               type="password"
               name="password"
               className="form-control"
-              placeholder="Minimum 6 characters"
-              minLength={6}
+              placeholder="Min 8 chars (A-Z, a-z, 0-9, special symbol)"
+              minLength={8}
               value={formData.password}
               onChange={handleChange}
               required
+            />
+            <PasswordChecklist
+              password={formData.password}
+              ruleStatus={ruleStatus}
             />
           </div>
 

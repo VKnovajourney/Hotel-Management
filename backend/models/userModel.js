@@ -35,6 +35,12 @@ const UserSchema = new mongoose.Schema(
             lowercase: true,
             trim: true,
         },
+        resetPasswordTokenHash: {
+            type: String,
+        },
+        resetPasswordExpires: {
+            type: Date,
+        },
     },
     { timestamps: true }
 );

@@ -1,5 +1,6 @@
 const express = require("express");
 const path = require("path");
+const fs = require("fs");
 const mongoose = require("mongoose");
 const multer = require("multer");
 const roomModel = require("../models/roomModel");
@@ -8,9 +9,16 @@ const { verifyToken, requireAdmin } = require("../middlewares/authMiddleware");
 
 const router = express.Router();
 
+const uploadsDir = process.env.VERCEL
+    ? path.join("/tmp", "uploads")
+    : path.join(__dirname, "..", "uploads");
+
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
-        cb(null, path.join(__dirname, "..", "uploads"));
+        if (!fs.existsSync(uploadsDir)) {
+            fs.mkdirSync(uploadsDir, { recursive: true });
+        }
+        cb(null, uploadsDir);
     },
     filename: (req, file, cb) => {
         const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;

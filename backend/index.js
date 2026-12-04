@@ -4,11 +4,6 @@ const path = require("path");
 const fs = require("fs");
 require("dotenv").config();
 
-if (!process.env.JWT_SECRET) {
-    console.error("Missing JWT_SECRET environment variable");
-    process.exit(1);
-}
-
 const connectDB = require("./config");
 const userRoute = require("./routes/userRoute");
 const roomRoute = require("./routes/roomRoute");
@@ -17,7 +12,9 @@ const bookingRoute = require("./routes/bookingRoute");
 const app = express();
 const PORT = process.env.PORT || 8000;
 
-const uploadsDir = path.join(__dirname, "uploads");
+const uploadsDir = process.env.VERCEL
+    ? path.join("/tmp", "uploads")
+    : path.join(__dirname, "uploads");
 if (!fs.existsSync(uploadsDir)) {
     fs.mkdirSync(uploadsDir, { recursive: true });
 }
@@ -25,6 +22,25 @@ if (!fs.existsSync(uploadsDir)) {
 app.use(express.json());
 app.use(cors());
 app.use("/uploads", express.static(uploadsDir));
+
+app.get("/", (req, res) => {
+    res.status(200).send({ msg: "HotelPro API is running", status: true });
+});
+
+app.use(async (req, res, next) => {
+    if (!process.env.JWT_SECRET) {
+        return res.status(500).send({
+            msg: "Server misconfiguration: missing JWT_SECRET",
+            status: false,
+        });
+    }
+    try {
+        await connectDB();
+        next();
+    } catch (err) {
+        next(err);
+    }
+});
 
 app.use("/user", userRoute);
 app.use("/room", roomRoute);
@@ -51,13 +67,22 @@ app.use((err, req, res, next) => {
     });
 });
 
-connectDB()
-    .then(() => {
-        app.listen(PORT, () => {
-            console.log(`Server is running on http://localhost:${PORT}`);
-        });
-    })
-    .catch((err) => {
-        console.error("Server startup failed:", err);
+if (require.main === module) {
+    if (!process.env.JWT_SECRET) {
+        console.error("Missing JWT_SECRET environment variable");
         process.exit(1);
-    });
+    }
+
+    connectDB()
+        .then(() => {
+            app.listen(PORT, () => {
+                console.log(`Server is running on http://localhost:${PORT}`);
+            });
+        })
+        .catch((err) => {
+            console.error("Server startup failed:", err);
+            process.exit(1);
+        });
+}
+
+module.exports = app;

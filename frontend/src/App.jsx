@@ -7,6 +7,8 @@ import Navbar from "./components/common/Navbar";
 import Home from "./components/common/Home";
 import Login from "./components/common/Login";
 import SignUp from "./components/common/SignUp";
+import ForgotPassword from "./components/common/ForgotPassword";
+import ResetPassword from "./components/common/ResetPassword";
 import About from "./components/common/About";
 import Footer from "./components/common/Footer";
 import ProtectedRoute from "./components/common/ProtectedRoute";
@@ -25,6 +27,8 @@ function App() {
             <Route path="/" element={<Home />} />
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<SignUp />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password/:token" element={<ResetPassword />} />
             <Route path="/about" element={<About />} />
 
             <Route

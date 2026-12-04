@@ -65,7 +65,19 @@ function Login() {
           </div>
 
           <div className="form-group">
-            <label htmlFor="login-password">Password</label>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "0.5rem",
+              }}
+            >
+              <label htmlFor="login-password">Password</label>
+              <Link to="/forgot-password" style={{ fontSize: "0.85rem" }}>
+                Forgot password?
+              </Link>
+            </div>
             <input
               id="login-password"
               type="password"
