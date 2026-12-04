@@ -1,152 +1,158 @@
-# HotelPro: Hotel Management System
+# HotelPro — Hotel Management System
 
-## Overview
+**HotelPro** is a full-stack Hotel Management System built with the MERN stack (MongoDB, Express.js, React, and Node.js). It provides role-based workflows for **guests** (browsing rooms, checking availability, booking stays, viewing booking history, and cancelling reservations) and **administrators** (adding rooms, tracking active revenue, and overseeing all reservations).
 
-**HotelPro** is a modern hotel management system designed to make hotel
-operations efficient, secure, and scalable. It supports booking
-management, guest management, room availability tracking, payment
-processing, and staff workflows through an intuitive interface and a
-robust backend.
-
-In today's fast-paced hospitality industry, managing hotel operations
-efficiently and securely is essential. HotelPro provides a reliable
-platform for independent properties and large hospitality chains,
-helping teams manage reservations, guest information, room inventories,
-and payments.
-
-The platform is designed around data privacy, encryption, secure
-authentication, and controlled access. Its backend supports real-time
-availability tracking and booking operations, while its user-friendly
-interface helps hotel staff manage check-ins, check-outs, reservations,
-and occupancy.
-
-HotelPro is built to grow with the needs of a property or hospitality
-chain. Its scalable architecture is intended to support high booking
-volumes while maintaining performance and reliability. Continuous
-enhancements and security measures help the platform adapt to changing
-hospitality requirements.
+---
 
 ## Key Features
 
--   **Booking management:** Create and manage guest reservations.
--   **Real-time room availability:** Track room inventory and
-    availability.
--   **Guest management:** Maintain guest information and reservation
-    details.
--   **Payment processing:** Support secure payment workflows.
--   **Authentication and authorization:** Protect user accounts and
-    application resources.
--   **Check-in and check-out management:** Help staff manage guest
-    arrivals and departures.
--   **Occupancy tracking:** Monitor room occupancy and operational
-    status.
--   **Staff workflow support:** Improve operational control and
-    transparency.
--   **Scalable backend:** Support growth and increased booking volume.
--   **Data protection:** Prioritize privacy, encryption, and secure
-    access.
+- **Authentication & Role-Based Access Control:** Secure user registration and login using `bcryptjs` password hashing and JSON Web Tokens (`JWT`), with protected routes for `user` and `admin` roles.
+- **Room Discovery & Filtering:** Guests can search rooms by number, type, or description, filter by room type (`Single`, `Double`, `Deluxe`, `Suite`), and toggle availability.
+- **Date-Overlap Reservation Protection:** Backend booking validation checks active `"booked"` reservations so overlapping dates cannot be double-booked, and automatically computes `totalDays` and `totalAmount`.
+- **Guest Booking Management:** Dedicated **Booking Status** and **Booking History** views let guests track stays, review past/cancelled bookings, and cancel active reservations.
+- **Admin Dashboard:** Real-time metrics (total rooms, available rooms, active bookings, cancelled count, active revenue), room creation form, room inventory table, and reservation oversight with admin cancellation support.
 
-## Technology Stack and Required Skills
+---
 
-  Technology / Skill        Purpose
-  ------------------------- ------------------------------------------------
-  JavaScript                Application programming language
-  React (JSX)               Building dynamic frontend interfaces
-  HTML                      Structuring web pages
-  CSS                       Styling and layout
-  Bootstrap                 Responsive frontend components and styling
-  Node.js                   JavaScript runtime for server-side development
-  Express.js                Backend framework for RESTful APIs
-  MongoDB                   NoSQL database for application data
-  JSON Web Token (JWT)      Token-based authentication
-  Asynchronous JavaScript   Handling non-blocking operations
+## Screenshots
 
-## System Requirements
+### Guest Sign Up
+![Guest Sign Up](./docs/screenshots/signup.png)
 
-### 1. Software Requirements
+### Login
+![Login Page](./docs/screenshots/login.png)
 
-  -----------------------------------------------------------------------
-  Requirement                         Specification / Purpose
-  ----------------------------------- -----------------------------------
-  Operating System                    Windows 10/11, macOS, or Linux
+### Guest Room Browsing
+![Guest Rooms View](./docs/screenshots/user-rooms.png)
 
-  Node.js                             Version 16 or above; runtime for
-                                      server-side logic and development
-                                      tools
+### Admin Dashboard
+![Admin Dashboard](./docs/screenshots/admin-dashboard.png)
 
-  npm                                 Version 8 or above; package manager
-                                      for installing dependencies
+---
 
-  React.js                            Frontend library for building user
-                                      interfaces
+## Tech Stack
 
-  Web Browser                         Latest version of Google Chrome or
-                                      Mozilla Firefox for testing
+| Layer | Technologies |
+| --- | --- |
+| **Frontend** | React 19, Vite, React Router DOM, Axios, React Toastify, React Icons |
+| **Backend** | Node.js, Express 5, Mongoose, JSON Web Token (`jsonwebtoken`), `bcryptjs`, `cors`, `dotenv` |
+| **Database** | MongoDB (local or MongoDB Atlas) |
 
-  Express.js                          Backend framework for API routing
-                                      and RESTful services
+---
 
-  MongoDB                             NoSQL database for storing
-                                      application data
+## Project Structure
 
-  Postman                             API development and testing
+```text
+Hotel-Management/
+├── backend/
+│   ├── middlewares/
+│   │   └── authMiddleware.js     # JWT verification & admin guard
+│   ├── models/
+│   │   ├── bookingModel.js       # Booking schema (Date range, status enum)
+│   │   ├── roomModel.js          # Room schema
+│   │   └── userModel.js          # User schema (normalized email, role enum)
+│   ├── routes/
+│   │   ├── bookingRoute.js       # Booking CRUD, overlap check & cancellation
+│   │   ├── roomRoute.js          # Room listing & admin room creation
+│   │   └── userRoute.js          # SignUp & Login routes
+│   ├── .env.example              # Environment variable template
+│   ├── config.js                 # MongoDB connection helper
+│   ├── index.js                  # Express server entry point (port 8000)
+│   └── package.json
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── admin/AdminHome.jsx
+│   │   │   ├── common/           # Navbar, Footer, Home, About, Login, SignUp, ProtectedRoute
+│   │   │   └── user/             # UserHome, BookingStatus, BookingHistory
+│   │   ├── utils/api.js          # Axios instance & auth/date helpers
+│   │   ├── App.jsx
+│   │   └── main.jsx
+│   └── package.json
+└── docs/
+    └── screenshots/              # UI screenshots
+```
 
-  Visual Studio Code                  Recommended code editor
+---
 
-  Git and GitHub                      Version control and collaborative
-                                      development
-  -----------------------------------------------------------------------
+## Getting Started
 
-**Downloads:** - [Node.js](https://nodejs.org/) -
-[MongoDB](https://www.mongodb.com/try/download/community)
+### Prerequisites
 
-### 2. Hardware Requirements
+- **Node.js** (v18+ recommended) and **npm**
+- **MongoDB** (MongoDB Atlas cluster or local MongoDB instance)
 
-  -----------------------------------------------------------------------
-  Component                           Minimum / Recommended Specification
-  ----------------------------------- -----------------------------------
-  Processor                           Intel Core i5 (8th Gen or above) /
-                                      AMD Ryzen 5 or better
+### 1. Configure & Run the Backend (`http://localhost:8000`)
 
-  RAM                                 8 GB minimum; 16 GB recommended
+1. Navigate to the backend folder and install dependencies:
+   ```bash
+   cd backend
+   npm install
+   ```
+2. Create a `.env` file in `backend/` using `backend/.env.example` as a template:
+   ```env
+   PORT=8000
+   MONGO_URI=mongodb+srv://<username>:<password>@<cluster-url>/<db-name>
+   JWT_SECRET=<strong-random-secret>
+   ```
+3. Start the backend server:
+   ```bash
+   npm start
+   ```
+   You should see:
+   - `Server is running on http://localhost:8000`
+   - `Connected to MongoDB successfully!`
 
-  Storage                             At least 1 GB of free space for
-                                      packages, database setup, and
-                                      project files
+### 2. Run the Frontend (`http://localhost:5173`)
 
-  Display                             1366 × 768 resolution or higher
-  -----------------------------------------------------------------------
+1. Open a second terminal, navigate to `frontend/`, and install dependencies:
+   ```bash
+   cd frontend
+   npm install
+   ```
+2. *(Optional)* Set `VITE_API_URL` in `frontend/.env` if your backend runs on a non-default URL (defaults to `http://localhost:8000`).
+3. Start the Vite development server:
+   ```bash
+   npm run dev
+   ```
+4. Open **`http://localhost:5173`** in your browser.
 
-## Project Information
+### 3. Creating an Admin Account
 
-  Metric                                         Count / Status
-  ------------------------------------ ------------------------
-  Total Epics                                                 6
-  Total Tasks (Stories and Subtasks)                         19
-  Total Subtasks                                              0
-  Mentor                                 No mentor assigned yet
+New accounts registered via `/signup` default to `role: "user"`. To promote an account to admin:
 
-## Development Workflow
+1. Register the account on `http://localhost:5173/signup` (so the password is hashed with `bcryptjs`).
+2. Open your MongoDB database (e.g., MongoDB Atlas **Browse Collections** or MongoDB Compass), locate the user in the `users` collection, and update `"role": "user"` to `"role": "admin"`.
+3. Log in at `http://localhost:5173/login` to access **`/admin`**.
 
-A typical development setup can follow these steps:
+---
 
-1.  Install Node.js and npm.
-2.  Install and configure MongoDB.
-3.  Create the React frontend.
-4.  Set up the Node.js and Express.js backend.
-5.  Connect the backend to MongoDB.
-6.  Implement authentication using JWT.
-7.  Build booking, guest, room, and payment-related APIs.
-8.  Connect the frontend to the backend.
-9.  Test API endpoints with Postman.
-10. Test the application in a modern web browser.
-11. Use Git and GitHub to track and manage code changes.
+## API Reference
 
-## Project Goal
+| Method | Endpoint | Access | Description |
+| --- | --- | --- | --- |
+| `POST` | `/user/SignUp` | Public | Register a new guest user (`name, number, email, password, gender, age`) |
+| `POST` | `/user/Login` | Public | Authenticate user and return JWT `token` and `user` object |
+| `GET` | `/room/getallrooms` | Public | List all rooms |
+| `POST` | `/room/addroom` | Admin (`Bearer` JWT) | Create a new room |
+| `POST` | `/booking/bookroom` | Authenticated | Book a room for `fromDate`–`toDate` with overlap validation |
+| `GET` | `/booking/mybookings` | Authenticated | Get bookings for the logged-in user (populated with room details) |
+| `PATCH` | `/booking/cancel/:id` | Owner or Admin | Cancel an active `"booked"` reservation |
+| `GET` | `/booking/allbookings` | Admin (`Bearer` JWT) | Get all bookings (populated with room and user excluding password) |
 
-The goal of HotelPro is to provide a secure, intuitive, and scalable
-hotel management platform that simplifies day-to-day hospitality
-operations. By bringing reservations, guest records, room availability,
-payments, and staff workflows into one system, HotelPro aims to improve
-operational efficiency and deliver a reliable experience for both hotel
-teams and guests.
+---
+
+## Verification & Build Checks
+
+- **Frontend lint:**
+  ```bash
+  npm --prefix frontend run lint
+  ```
+- **Frontend production build:**
+  ```bash
+  npm --prefix frontend run build
+  ```
+- **Backend syntax check (PowerShell):**
+  ```powershell
+  Get-ChildItem backend\index.js, backend\config.js, backend\middlewares\*.js, backend\models\*.js, backend\routes\*.js | ForEach-Object { node --check $_.FullName }
+  ```
