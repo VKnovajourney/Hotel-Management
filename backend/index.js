@@ -1,5 +1,7 @@
 const express = require("express");
 const cors = require("cors");
+const path = require("path");
+const fs = require("fs");
 require("dotenv").config();
 
 if (!process.env.JWT_SECRET) {
@@ -15,8 +17,14 @@ const bookingRoute = require("./routes/bookingRoute");
 const app = express();
 const PORT = process.env.PORT || 8000;
 
+const uploadsDir = path.join(__dirname, "uploads");
+if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
 app.use(express.json());
 app.use(cors());
+app.use("/uploads", express.static(uploadsDir));
 
 app.use("/user", userRoute);
 app.use("/room", roomRoute);
@@ -32,6 +40,9 @@ app.use((err, req, res, next) => {
     console.error(err);
     if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
         return res.status(400).send({ msg: "Invalid JSON payload", status: false });
+    }
+    if (err.name === "MulterError") {
+        return res.status(400).send({ msg: err.message, status: false });
     }
     const statusCode = err.statusCode || err.status || 500;
     res.status(statusCode).send({

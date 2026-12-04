@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import api, {
   formatDate,
@@ -16,6 +16,192 @@ const INITIAL_ROOM_FORM = {
   isAvailable: true,
 };
 
+function buildRoomFormData(formValues, files) {
+  const parsedPrice = Number(formValues.price);
+  const parsedMaxCount = Number(formValues.maxCount);
+
+  if (Number.isNaN(parsedPrice) || parsedPrice <= 0) {
+    return { error: "Price must be greater than 0" };
+  }
+  if (Number.isNaN(parsedMaxCount) || parsedMaxCount < 1) {
+    return { error: "Max guests must be at least 1" };
+  }
+  if (files.length > 5) {
+    return { error: "You can upload at most 5 room photos" };
+  }
+
+  const formData = new FormData();
+  formData.append("roomNumber", formValues.roomNumber.trim());
+  formData.append("roomType", formValues.roomType);
+  formData.append("price", String(parsedPrice));
+  formData.append("maxCount", String(parsedMaxCount));
+  formData.append("description", formValues.description.trim());
+  formData.append("isAvailable", String(formValues.isAvailable));
+  formData.append("imageUrls", formValues.imageUrls.trim());
+
+  files.forEach((file) => {
+    formData.append("images", file);
+  });
+
+  return { formData };
+}
+
+function RoomFormFields({
+  idPrefix,
+  formValues,
+  onChange,
+  files,
+  onFilesChange,
+  fileInputRef,
+  onClearFiles,
+}) {
+  return (
+    <>
+      <div className="form-grid">
+        <div className="form-group">
+          <label htmlFor={`${idPrefix}-room-number`}>Room Number</label>
+          <input
+            id={`${idPrefix}-room-number`}
+            type="text"
+            name="roomNumber"
+            className="form-control"
+            placeholder="e.g. 101"
+            value={formValues.roomNumber}
+            onChange={onChange}
+            required
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor={`${idPrefix}-room-type`}>Room Type</label>
+          <select
+            id={`${idPrefix}-room-type`}
+            name="roomType"
+            className="form-control"
+            value={formValues.roomType}
+            onChange={onChange}
+            required
+          >
+            <option value="Single">Single</option>
+            <option value="Double">Double</option>
+            <option value="Deluxe">Deluxe</option>
+            <option value="Suite">Suite</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="form-grid">
+        <div className="form-group">
+          <label htmlFor={`${idPrefix}-room-price`}>Price per Night ($)</label>
+          <input
+            id={`${idPrefix}-room-price`}
+            type="number"
+            name="price"
+            className="form-control"
+            min={1}
+            placeholder="150"
+            value={formValues.price}
+            onChange={onChange}
+            required
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor={`${idPrefix}-room-max`}>Max Guests</label>
+          <input
+            id={`${idPrefix}-room-max`}
+            type="number"
+            name="maxCount"
+            className="form-control"
+            min={1}
+            placeholder="2"
+            value={formValues.maxCount}
+            onChange={onChange}
+            required
+          />
+        </div>
+      </div>
+
+      <div className="form-group">
+        <label htmlFor={`${idPrefix}-room-files`}>
+          Upload Room Photos (optional, up to 5 images)
+        </label>
+        <input
+          ref={fileInputRef}
+          id={`${idPrefix}-room-files`}
+          type="file"
+          accept="image/*"
+          multiple
+          className="form-control"
+          onChange={(e) => onFilesChange(Array.from(e.target.files || []))}
+        />
+        {files.length > 0 && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "0.5rem",
+              marginTop: "0.25rem",
+            }}
+          >
+            <small style={{ color: "var(--text-muted)" }}>
+              {files.length} file(s) selected:{" "}
+              {files.map((f) => f.name).join(", ")}
+            </small>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={onClearFiles}
+            >
+              Clear
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="form-group">
+        <label htmlFor={`${idPrefix}-room-images`}>
+          Or Paste Image URLs (comma-separated, optional)
+        </label>
+        <input
+          id={`${idPrefix}-room-images`}
+          type="text"
+          name="imageUrls"
+          className="form-control"
+          placeholder="https://example.com/room1.jpg, https://example.com/room2.jpg"
+          value={formValues.imageUrls}
+          onChange={onChange}
+        />
+      </div>
+
+      <div className="form-group">
+        <label htmlFor={`${idPrefix}-room-desc`}>Description</label>
+        <textarea
+          id={`${idPrefix}-room-desc`}
+          name="description"
+          className="form-control"
+          rows={3}
+          placeholder="Spacious room with ocean view, king bed, and complimentary Wi-Fi."
+          value={formValues.description}
+          onChange={onChange}
+          required
+        />
+      </div>
+
+      <label className="checkbox-row">
+        <input
+          type="checkbox"
+          name="isAvailable"
+          checked={formValues.isAvailable}
+          onChange={onChange}
+        />
+        Room is immediately available for booking
+      </label>
+    </>
+  );
+}
+
 function AdminHome() {
   const [activeTab, setActiveTab] = useState("bookings");
   const [rooms, setRooms] = useState([]);
@@ -24,7 +210,18 @@ function AdminHome() {
   const [cancellingId, setCancellingId] = useState(null);
 
   const [roomForm, setRoomForm] = useState(INITIAL_ROOM_FORM);
+  const [imageFiles, setImageFiles] = useState([]);
   const [submittingRoom, setSubmittingRoom] = useState(false);
+  const fileInputRef = useRef(null);
+
+  const [editingRoom, setEditingRoom] = useState(null);
+  const [editForm, setEditForm] = useState(INITIAL_ROOM_FORM);
+  const [editFiles, setEditFiles] = useState([]);
+  const [updatingRoom, setUpdatingRoom] = useState(false);
+  const editFileInputRef = useRef(null);
+
+  const [deletingRoom, setDeletingRoom] = useState(null);
+  const [deletingLoading, setDeletingLoading] = useState(false);
 
   const fetchAdminData = useCallback(async () => {
     const [roomsRes, bookingsRes] = await Promise.all([
@@ -96,9 +293,9 @@ function AdminHome() {
     };
   }, [rooms, bookings]);
 
-  const handleRoomInputChange = (e) => {
+  const updateFormField = (setter) => (e) => {
     const { name, value, type, checked } = e.target;
-    setRoomForm((prev) => ({
+    setter((prev) => ({
       ...prev,
       [name]: type === "checkbox" ? checked : value,
     }));
@@ -106,47 +303,103 @@ function AdminHome() {
 
   const handleAddRoom = async (e) => {
     e.preventDefault();
-    const parsedPrice = Number(roomForm.price);
-    const parsedMaxCount = Number(roomForm.maxCount);
-
-    if (Number.isNaN(parsedPrice) || parsedPrice <= 0) {
-      toast.error("Price must be greater than 0");
+    const { formData, error } = buildRoomFormData(roomForm, imageFiles);
+    if (error) {
+      toast.error(error);
       return;
     }
-    if (Number.isNaN(parsedMaxCount) || parsedMaxCount < 1) {
-      toast.error("Max guests must be at least 1");
-      return;
-    }
-
-    const imageUrls = roomForm.imageUrls
-      .split(",")
-      .map((url) => url.trim())
-      .filter(Boolean);
 
     setSubmittingRoom(true);
     try {
-      const res = await api.post(
-        "/room/addroom",
-        {
-          roomNumber: roomForm.roomNumber.trim(),
-          roomType: roomForm.roomType,
-          price: parsedPrice,
-          maxCount: parsedMaxCount,
-          description: roomForm.description.trim(),
-          imageUrls,
-          isAvailable: roomForm.isAvailable,
-        },
-        { headers: getAuthHeaders() }
-      );
+      const res = await api.post("/room/addroom", formData, {
+        headers: getAuthHeaders(),
+      });
 
       setRooms((prev) => [...prev, res.data]);
       setRoomForm(INITIAL_ROOM_FORM);
+      setImageFiles([]);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
       toast.success(`Room ${res.data?.roomNumber || ""} added successfully`);
       setActiveTab("rooms");
-    } catch (error) {
-      toast.error(getErrorMessage(error, "Failed to add room"));
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to add room"));
     } finally {
       setSubmittingRoom(false);
+    }
+  };
+
+  const openEditModal = (room) => {
+    setEditingRoom(room);
+    setEditForm({
+      roomNumber: room.roomNumber || "",
+      roomType: room.roomType || "Single",
+      price: String(room.price ?? ""),
+      maxCount: String(room.maxCount ?? ""),
+      description: room.description || "",
+      imageUrls: Array.isArray(room.imageUrls) ? room.imageUrls.join(", ") : "",
+      isAvailable: Boolean(room.isAvailable),
+    });
+    setEditFiles([]);
+    if (editFileInputRef.current) {
+      editFileInputRef.current.value = "";
+    }
+  };
+
+  const closeEditModal = () => {
+    if (updatingRoom) return;
+    setEditingRoom(null);
+  };
+
+  const handleUpdateRoom = async (e) => {
+    e.preventDefault();
+    if (!editingRoom) return;
+
+    const { formData, error } = buildRoomFormData(editForm, editFiles);
+    if (error) {
+      toast.error(error);
+      return;
+    }
+
+    setUpdatingRoom(true);
+    try {
+      const res = await api.patch(
+        `/room/updateroom/${editingRoom._id}`,
+        formData,
+        { headers: getAuthHeaders() }
+      );
+
+      const updated = res.data?.room;
+      if (updated) {
+        setRooms((prev) =>
+          prev.map((item) => (item._id === editingRoom._id ? updated : item))
+        );
+      }
+      toast.success(res.data?.msg || "Room updated successfully");
+      setEditingRoom(null);
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to update room"));
+    } finally {
+      setUpdatingRoom(false);
+    }
+  };
+
+  const handleDeleteRoom = async () => {
+    if (!deletingRoom) return;
+
+    setDeletingLoading(true);
+    try {
+      const res = await api.delete(`/room/deleteroom/${deletingRoom._id}`, {
+        headers: getAuthHeaders(),
+      });
+      setRooms((prev) => prev.filter((item) => item._id !== deletingRoom._id));
+      toast.success(res.data?.msg || "Room deleted successfully");
+      setDeletingRoom(null);
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to delete room"));
+    } finally {
+      setDeletingLoading(false);
     }
   };
 
@@ -324,7 +577,9 @@ function AdminHome() {
                     <th>Price / Night</th>
                     <th>Max Guests</th>
                     <th>Availability</th>
+                    <th>Photos</th>
                     <th>Description</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -343,8 +598,27 @@ function AdminHome() {
                           {room.isAvailable ? "Available" : "Unavailable"}
                         </span>
                       </td>
-                      <td style={{ whiteSpace: "normal", minWidth: "240px" }}>
+                      <td>{room.imageUrls?.length || 0}</td>
+                      <td style={{ whiteSpace: "normal", minWidth: "220px" }}>
                         {room.description}
+                      </td>
+                      <td>
+                        <div style={{ display: "flex", gap: "0.45rem" }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => openEditModal(room)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => setDeletingRoom(room)}
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -363,109 +637,20 @@ function AdminHome() {
           </p>
 
           <form onSubmit={handleAddRoom}>
-            <div className="form-grid">
-              <div className="form-group">
-                <label htmlFor="admin-room-number">Room Number</label>
-                <input
-                  id="admin-room-number"
-                  type="text"
-                  name="roomNumber"
-                  className="form-control"
-                  placeholder="e.g. 101"
-                  value={roomForm.roomNumber}
-                  onChange={handleRoomInputChange}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="admin-room-type">Room Type</label>
-                <select
-                  id="admin-room-type"
-                  name="roomType"
-                  className="form-control"
-                  value={roomForm.roomType}
-                  onChange={handleRoomInputChange}
-                  required
-                >
-                  <option value="Single">Single</option>
-                  <option value="Double">Double</option>
-                  <option value="Deluxe">Deluxe</option>
-                  <option value="Suite">Suite</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="form-grid">
-              <div className="form-group">
-                <label htmlFor="admin-room-price">Price per Night ($)</label>
-                <input
-                  id="admin-room-price"
-                  type="number"
-                  name="price"
-                  className="form-control"
-                  min={1}
-                  placeholder="150"
-                  value={roomForm.price}
-                  onChange={handleRoomInputChange}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="admin-room-max">Max Guests</label>
-                <input
-                  id="admin-room-max"
-                  type="number"
-                  name="maxCount"
-                  className="form-control"
-                  min={1}
-                  placeholder="2"
-                  value={roomForm.maxCount}
-                  onChange={handleRoomInputChange}
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="admin-room-images">
-                Image URLs (comma-separated, optional)
-              </label>
-              <input
-                id="admin-room-images"
-                type="text"
-                name="imageUrls"
-                className="form-control"
-                placeholder="https://example.com/room1.jpg, https://example.com/room2.jpg"
-                value={roomForm.imageUrls}
-                onChange={handleRoomInputChange}
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="admin-room-desc">Description</label>
-              <textarea
-                id="admin-room-desc"
-                name="description"
-                className="form-control"
-                rows={3}
-                placeholder="Spacious room with ocean view, king bed, and complimentary Wi-Fi."
-                value={roomForm.description}
-                onChange={handleRoomInputChange}
-                required
-              />
-            </div>
-
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                name="isAvailable"
-                checked={roomForm.isAvailable}
-                onChange={handleRoomInputChange}
-              />
-              Room is immediately available for booking
-            </label>
+            <RoomFormFields
+              idPrefix="admin-add"
+              formValues={roomForm}
+              onChange={updateFormField(setRoomForm)}
+              files={imageFiles}
+              onFilesChange={setImageFiles}
+              fileInputRef={fileInputRef}
+              onClearFiles={() => {
+                setImageFiles([]);
+                if (fileInputRef.current) {
+                  fileInputRef.current.value = "";
+                }
+              }}
+            />
 
             <button
               type="submit"
@@ -475,6 +660,114 @@ function AdminHome() {
               {submittingRoom ? "Adding Room..." : "Add Room"}
             </button>
           </form>
+        </div>
+      )}
+
+      {editingRoom && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-room-modal-title"
+        >
+          <div
+            className="modal-card"
+            style={{ maxWidth: "620px", maxHeight: "90vh", overflowY: "auto" }}
+          >
+            <h2 id="edit-room-modal-title">
+              Edit Room {editingRoom.roomNumber}
+            </h2>
+            <p style={{ color: "var(--text-muted)", marginBottom: "1rem" }}>
+              Update room details, availability, or photos.
+            </p>
+
+            <form onSubmit={handleUpdateRoom}>
+              <RoomFormFields
+                idPrefix="admin-edit"
+                formValues={editForm}
+                onChange={updateFormField(setEditForm)}
+                files={editFiles}
+                onFilesChange={setEditFiles}
+                fileInputRef={editFileInputRef}
+                onClearFiles={() => {
+                  setEditFiles([]);
+                  if (editFileInputRef.current) {
+                    editFileInputRef.current.value = "";
+                  }
+                }}
+              />
+
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  gap: "0.75rem",
+                  marginTop: "0.5rem",
+                }}
+              >
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={closeEditModal}
+                  disabled={updatingRoom}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={updatingRoom}
+                >
+                  {updatingRoom ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {deletingRoom && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-room-modal-title"
+        >
+          <div className="modal-card">
+            <h2 id="delete-room-modal-title">Delete Room</h2>
+            <p style={{ color: "var(--text)", marginBottom: "1.25rem" }}>
+              Are you sure you want to delete{" "}
+              <strong>
+                Room {deletingRoom.roomNumber} ({deletingRoom.roomType})
+              </strong>
+              ? This action cannot be undone.
+            </p>
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: "0.75rem",
+              }}
+            >
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => setDeletingRoom(null)}
+                disabled={deletingLoading}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={handleDeleteRoom}
+                disabled={deletingLoading}
+              >
+                {deletingLoading ? "Deleting..." : "Delete Room"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

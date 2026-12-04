@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { FaBed, FaCalendarPlus, FaUsers } from "react-icons/fa";
+import { FaCalendarPlus, FaUsers } from "react-icons/fa";
 import { toast } from "react-toastify";
 import api, {
   getAuthHeaders,
@@ -8,6 +8,7 @@ import api, {
   getStoredUser,
   getTodayInputValue,
 } from "../../utils/api";
+import RoomImage from "../common/RoomImage";
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
@@ -202,19 +203,12 @@ function UserHome() {
         <div className="grid-3">
           {filteredRooms.map((room) => (
             <article key={room._id} className="card room-card">
-              <div className="room-image-wrap">
-                {room.imageUrls?.[0] ? (
-                  <img
-                    src={room.imageUrls[0]}
-                    alt={`Room ${room.roomNumber}`}
-                    className="room-image"
-                  />
-                ) : (
-                  <span>
-                    <FaBed /> {room.roomType}
-                  </span>
-                )}
-              </div>
+              <RoomImage
+                key={room.imageUrls?.[0] || room._id}
+                src={room.imageUrls?.[0]}
+                alt={`Room ${room.roomNumber}`}
+                roomType={room.roomType}
+              />
 
               <div className="room-body">
                 <div className="room-top">

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { FaBed, FaCalendarCheck, FaShieldAlt, FaUsers } from "react-icons/fa";
 import { toast } from "react-toastify";
 import api, { getErrorMessage, getStoredUser } from "../../utils/api";
+import RoomImage from "./RoomImage";
 
 function Home() {
   const [rooms, setRooms] = useState([]);
@@ -128,19 +129,12 @@ function Home() {
           <div className="grid-3">
             {rooms.slice(0, 6).map((room) => (
               <article key={room._id} className="card room-card">
-                <div className="room-image-wrap">
-                  {room.imageUrls?.[0] ? (
-                    <img
-                      src={room.imageUrls[0]}
-                      alt={`Room ${room.roomNumber}`}
-                      className="room-image"
-                    />
-                  ) : (
-                    <span>
-                      <FaBed /> {room.roomType}
-                    </span>
-                  )}
-                </div>
+                <RoomImage
+                  key={room.imageUrls?.[0] || room._id}
+                  src={room.imageUrls?.[0]}
+                  alt={`Room ${room.roomNumber}`}
+                  roomType={room.roomType}
+                />
                 <div className="room-body">
                   <div className="room-top">
                     <div>
