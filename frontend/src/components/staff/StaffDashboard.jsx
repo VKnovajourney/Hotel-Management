@@ -5,26 +5,38 @@ import api, {
   getAuthHeaders,
   getErrorMessage,
 } from "../../utils/api";
+import RoomManager from "../common/RoomManager";
+import {
+  AdminAnalyticsTab,
+  AdminCategoriesTab,
+} from "../admin/AdminOperationsTabs";
 
 function StaffDashboard() {
   const [activeTab, setActiveTab] = useState("operations");
   const [bookings, setBookings] = useState([]);
   const [rooms, setRooms] = useState([]);
   const [services, setServices] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [staffNotesMap, setStaffNotesMap] = useState({});
 
   const fetchStaffData = useCallback(async () => {
     const headers = getAuthHeaders();
-    const [bookingsRes, roomsRes, servicesRes] = await Promise.all([
-      api.get("/booking/allbookings", { headers }),
-      api.get("/room/getallrooms"),
-      api.get("/service/all", { headers }),
-    ]);
+    const [bookingsRes, roomsRes, servicesRes, categoriesRes, analyticsRes] =
+      await Promise.all([
+        api.get("/booking/allbookings", { headers }),
+        api.get("/room/getallrooms"),
+        api.get("/service/all", { headers }),
+        api.get("/hotel/categories"),
+        api.get("/admin/analytics", { headers }),
+      ]);
     return {
       bookings: Array.isArray(bookingsRes.data) ? bookingsRes.data : [],
       rooms: Array.isArray(roomsRes.data) ? roomsRes.data : [],
       services: Array.isArray(servicesRes.data) ? servicesRes.data : [],
+      categories: Array.isArray(categoriesRes.data) ? categoriesRes.data : [],
+      analytics: analyticsRes.data || null,
     };
   }, []);
 
@@ -34,6 +46,8 @@ function StaffDashboard() {
       setBookings(data.bookings);
       setRooms(data.rooms);
       setServices(data.services);
+      setCategories(data.categories);
+      setAnalytics(data.analytics);
     } catch (error) {
       toast.error(getErrorMessage(error, "Failed to load staff operations"));
     } finally {
@@ -50,6 +64,8 @@ function StaffDashboard() {
           setBookings(data.bookings);
           setRooms(data.rooms);
           setServices(data.services);
+          setCategories(data.categories);
+          setAnalytics(data.analytics);
         }
       } catch (error) {
         if (active) {
@@ -118,7 +134,7 @@ function StaffDashboard() {
       <div className="section-header">
         <div>
           <h1>Hotel Staff Operations Desk</h1>
-          <p>Handle guest check-ins, check-outs, housekeeping, and support requests.</p>
+          <p>Manage rooms, guest check-ins/outs, housekeeping, and support requests.</p>
         </div>
         <button type="button" className="btn btn-outline" onClick={loadStaffData}>
           Refresh
@@ -171,7 +187,28 @@ function StaffDashboard() {
           className={`tab-btn ${activeTab === "housekeeping" ? "active" : ""}`}
           onClick={() => setActiveTab("housekeeping")}
         >
-          Housekeeping & Room Status ({rooms.length})
+          Housekeeping ({rooms.length})
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "rooms" ? "active" : ""}`}
+          onClick={() => setActiveTab("rooms")}
+        >
+          Manage Rooms ({rooms.length})
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "add-room" ? "active" : ""}`}
+          onClick={() => setActiveTab("add-room")}
+        >
+          + Add Room
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "categories" ? "active" : ""}`}
+          onClick={() => setActiveTab("categories")}
+        >
+          Categories ({categories.length})
         </button>
         <button
           type="button"
@@ -179,6 +216,13 @@ function StaffDashboard() {
           onClick={() => setActiveTab("services")}
         >
           Service & Support ({services.length})
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "analytics" ? "active" : ""}`}
+          onClick={() => setActiveTab("analytics")}
+        >
+          Occupancy & Reports
         </button>
       </div>
 
@@ -331,6 +375,20 @@ function StaffDashboard() {
             </div>
           )}
 
+          {(activeTab === "rooms" || activeTab === "add-room") && (
+            <RoomManager
+              rooms={rooms}
+              loading={loading}
+              mode={activeTab}
+              onRefresh={loadStaffData}
+              onRoomAdded={() => setActiveTab("rooms")}
+            />
+          )}
+
+          {activeTab === "categories" && (
+            <AdminCategoriesTab categories={categories} onRefresh={loadStaffData} />
+          )}
+
           {activeTab === "services" && (
             <div>
               {services.length === 0 ? (
@@ -388,6 +446,10 @@ function StaffDashboard() {
                 ))
               )}
             </div>
+          )}
+
+          {activeTab === "analytics" && (
+            <AdminAnalyticsTab analytics={analytics} />
           )}
         </>
       )}

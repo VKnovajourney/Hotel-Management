@@ -261,3 +261,40 @@ test("POST /payment/checkout and POST /review validate inputs", async () => {
     });
     assert.equal(badReview.status, 400);
 });
+
+test("Staff and Admin can access room/category management while Guests cannot", async () => {
+    const userToken = signToken("user");
+    const staffToken = signToken("staff");
+
+    const userAddRoom = await fetch(`${baseUrl}/room/addroom`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${userToken}`,
+        },
+        body: JSON.stringify({}),
+    });
+    assert.equal(userAddRoom.status, 403);
+
+    // Staff passes RBAC on /room/addroom (returns 400 validation error on empty payload, not 403)
+    const staffAddRoom = await fetch(`${baseUrl}/room/addroom`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${staffToken}`,
+        },
+        body: JSON.stringify({}),
+    });
+    assert.equal(staffAddRoom.status, 400);
+
+    // Staff passes RBAC on /hotel/categories (returns 400 validation error on empty payload, not 403)
+    const staffAddCat = await fetch(`${baseUrl}/hotel/categories`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${staffToken}`,
+        },
+        body: JSON.stringify({}),
+    });
+    assert.equal(staffAddCat.status, 400);
+});

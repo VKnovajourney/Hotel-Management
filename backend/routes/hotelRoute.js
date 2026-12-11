@@ -2,7 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Hotel = require("../models/hotelModel");
 const RoomCategory = require("../models/roomCategoryModel");
-const { verifyToken, requireAdmin } = require("../middlewares/authMiddleware");
+const { verifyToken, requireStaff } = require("../middlewares/authMiddleware");
 const { logActivity } = require("../utils/auditLogger");
 
 const router = express.Router();
@@ -18,8 +18,8 @@ router.get("/", async (req, res) => {
     }
 });
 
-// Admin: create a hotel property
-router.post("/", verifyToken, requireAdmin, async (req, res) => {
+// Staff/Admin: create a hotel property
+router.post("/", verifyToken, requireStaff, async (req, res) => {
     try {
         const { name, city, country, address, phone, email, description, amenities, taxRatePercent, checkInTime, checkOutTime } = req.body;
         if (!name || !city || !country || !address) {
@@ -57,8 +57,8 @@ router.post("/", verifyToken, requireAdmin, async (req, res) => {
     }
 });
 
-// Admin: update hotel property
-router.patch("/:id", verifyToken, requireAdmin, async (req, res) => {
+// Staff/Admin: update hotel property
+router.patch("/:id", verifyToken, requireStaff, async (req, res) => {
     try {
         const { id } = req.params;
         if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -87,8 +87,8 @@ router.get("/categories", async (req, res) => {
     }
 });
 
-// Admin: create room category
-router.post("/categories", verifyToken, requireAdmin, async (req, res) => {
+// Staff/Admin: create room category
+router.post("/categories", verifyToken, requireStaff, async (req, res) => {
     try {
         const { name, description, basePrice, maxOccupancy, amenities, seasonalMultiplier } = req.body;
         if (!name || basePrice === undefined || maxOccupancy === undefined) {

@@ -103,11 +103,11 @@ function handleRoomError(res, error) {
     return res.status(500).send({ msg: "Internal server error", status: false });
 }
 
-// Add Room (Admin only, supports both uploaded files and image URLs)
+// Add Room (Staff or Admin, supports both uploaded files and image URLs)
 router.post(
     "/addroom",
     verifyToken,
-    requireAdmin,
+    requireStaff,
     upload.array("images", 5),
     async (req, res) => {
         try {
@@ -130,11 +130,11 @@ router.post(
     }
 );
 
-// Update Room (Admin only, supports updating details, URLs, and uploading new photos)
+// Update Room (Staff or Admin, supports updating details, URLs, and uploading new photos)
 router.patch(
     "/updateroom/:id",
     verifyToken,
-    requireAdmin,
+    requireStaff,
     upload.array("images", 5),
     async (req, res) => {
         try {
@@ -201,8 +201,8 @@ router.patch(
     }
 );
 
-// Delete Room (Admin only)
-router.delete("/deleteroom/:id", verifyToken, requireAdmin, async (req, res) => {
+// Delete Room (Staff or Admin)
+router.delete("/deleteroom/:id", verifyToken, requireStaff, async (req, res) => {
     try {
         const { id } = req.params;
         if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -373,8 +373,8 @@ router.patch("/:id/housekeeping", verifyToken, requireStaff, async (req, res) =>
     }
 });
 
-// Admin: manage seasonal pricing rules on a room
-router.patch("/:id/seasonal-pricing", verifyToken, requireAdmin, async (req, res) => {
+// Staff/Admin: manage seasonal pricing rules on a room
+router.patch("/:id/seasonal-pricing", verifyToken, requireStaff, async (req, res) => {
     try {
         const { id } = req.params;
         const { seasonalPricing } = req.body;
