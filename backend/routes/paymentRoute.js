@@ -1,6 +1,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const mongoose = require("mongoose");
+const Stripe = require("stripe");
 const Payment = require("../models/paymentModel");
 const Booking = require("../models/bookingModel");
 const PlatformConfig = require("../models/platformConfigModel");
@@ -9,6 +10,11 @@ const { createNotification } = require("../utils/notificationHelper");
 const { logActivity } = require("../utils/auditLogger");
 
 const router = express.Router();
+
+function getStripeClient() {
+    if (!process.env.STRIPE_SECRET_KEY) return null;
+    return new Stripe(process.env.STRIPE_SECRET_KEY);
+}
 
 function generateCode(prefix) {
     return `${prefix}-${Date.now().toString(36).toUpperCase()}-${crypto
@@ -85,6 +91,40 @@ router.post("/checkout", verifyToken, async (req, res) => {
             },
         });
 
+        let checkoutUrl = null;
+        if (provider === "stripe") {
+            const stripe = getStripeClient();
+            const frontendUrl = (
+                process.env.FRONTEND_URL || "http://localhost:5173"
+            ).replace(/\/+$/, "");
+            const session = await stripe.checkout.sessions.create({
+                mode: "payment",
+                payment_method_types: ["card"],
+                line_items: [
+                    {
+                        price_data: {
+                            currency: (payment.currency || "USD").toLowerCase(),
+                            product_data: {
+                                name: `HotelPro — Room ${booking.roomId?.roomNumber || ""} (${booking.roomId?.roomType || "Stay"})`,
+                                description: `${booking.totalDays} night(s) incl. tax (${payment.invoiceNumber})`,
+                            },
+                            unit_amount: Math.round(totalCharged * 100),
+                        },
+                        quantity: 1,
+                    },
+                ],
+                success_url: `${frontendUrl}/booking-status?session_id={CHECKOUT_SESSION_ID}&payment_id=${payment._id}`,
+                cancel_url: `${frontendUrl}/booking-status?cancelled=1`,
+                metadata: {
+                    paymentId: payment._id.toString(),
+                    bookingId: booking._id.toString(),
+                },
+            });
+            payment.metadata = { ...payment.metadata, stripeSessionId: session.id };
+            await payment.save();
+            checkoutUrl = session.url;
+        }
+
         if (instantSuccess) {
             booking.paymentStatus = "paid";
             booking.paymentId = payment._id;
@@ -113,6 +153,7 @@ router.post("/checkout", verifyToken, async (req, res) => {
             msg: instantSuccess ? "Payment processed successfully" : "Payment session created",
             status: true,
             payment,
+            checkoutUrl,
         });
     } catch (error) {
         console.error(error);
@@ -120,10 +161,16 @@ router.post("/checkout", verifyToken, async (req, res) => {
     }
 });
 
-// Verify a pending gateway payment (e.g., Razorpay HMAC signature or gateway callback)
+// Verify a pending gateway payment (Stripe Checkout session or Razorpay HMAC signature)
 router.post("/verify", verifyToken, async (req, res) => {
     try {
-        const { paymentId, razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body;
+        const {
+            paymentId,
+            sessionId,
+            razorpayOrderId,
+            razorpayPaymentId,
+            razorpaySignature,
+        } = req.body;
         if (!paymentId || !mongoose.Types.ObjectId.isValid(paymentId)) {
             return res.status(400).send({ msg: "Valid paymentId is required", status: false });
         }
@@ -131,6 +178,21 @@ router.post("/verify", verifyToken, async (req, res) => {
         const payment = await Payment.findById(paymentId);
         if (!payment) {
             return res.status(404).send({ msg: "Payment not found", status: false });
+        }
+        if (payment.status === "succeeded") {
+            return res.status(200).send({ msg: "Payment already verified", status: true, payment });
+        }
+
+        if (payment.provider === "stripe") {
+            const stripe = getStripeClient();
+            const targetSessionId = sessionId || payment.metadata?.stripeSessionId;
+            if (!stripe || !targetSessionId) {
+                return res.status(400).send({ msg: "Missing Stripe session or server key", status: false });
+            }
+            const session = await stripe.checkout.sessions.retrieve(targetSessionId);
+            if (session.payment_status !== "paid") {
+                return res.status(400).send({ msg: "Stripe payment has not completed yet", status: false });
+            }
         }
 
         if (payment.provider === "razorpay") {

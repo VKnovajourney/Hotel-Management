@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import api, {
   formatDate,
@@ -11,6 +11,7 @@ import InvoiceModal from "../common/InvoiceModal";
 
 function BookingStatus() {
   const today = getTodayInputValue();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState(null);
@@ -48,6 +49,26 @@ function BookingStatus() {
   useEffect(() => {
     let active = true;
     async function init() {
+      const sessionId = searchParams.get("session_id");
+      const paymentId = searchParams.get("payment_id");
+      if (sessionId && paymentId) {
+        try {
+          await api.post(
+            "/payment/verify",
+            { paymentId, sessionId },
+            { headers: getAuthHeaders() }
+          );
+          if (active) {
+            toast.success("Stripe payment verified!");
+            setSearchParams({}, { replace: true });
+          }
+        } catch (error) {
+          if (active) {
+            toast.error(getErrorMessage(error, "Stripe verification failed"));
+          }
+        }
+      }
+
       try {
         const data = await fetchMyBookings();
         if (active) {
@@ -67,7 +88,7 @@ function BookingStatus() {
     return () => {
       active = false;
     };
-  }, [fetchMyBookings]);
+  }, [fetchMyBookings, searchParams, setSearchParams]);
 
   const activeBookings = useMemo(
     () =>
@@ -111,6 +132,10 @@ function BookingStatus() {
         },
         { headers: getAuthHeaders() }
       );
+      if (res.data?.checkoutUrl) {
+        window.location.assign(res.data.checkoutUrl);
+        return;
+      }
       toast.success(res.data?.msg || "Payment processed!");
       setPayingBooking(null);
       await loadMyBookings();

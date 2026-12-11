@@ -1,6 +1,4 @@
 const express = require("express");
-const path = require("path");
-const fs = require("fs");
 const mongoose = require("mongoose");
 const multer = require("multer");
 const roomModel = require("../models/roomModel");
@@ -8,29 +6,12 @@ const bookingModel = require("../models/bookingModel");
 const reviewModel = require("../models/reviewModel");
 const { verifyToken, requireAdmin, requireStaff } = require("../middlewares/authMiddleware");
 const { logActivity } = require("../utils/auditLogger");
+const { storeRoomImages } = require("../utils/storageHelper");
 
 const router = express.Router();
 
-const uploadsDir = process.env.VERCEL
-    ? path.join("/tmp", "uploads")
-    : path.join(__dirname, "..", "uploads");
-
-const storage = multer.diskStorage({
-    destination: (req, file, cb) => {
-        if (!fs.existsSync(uploadsDir)) {
-            fs.mkdirSync(uploadsDir, { recursive: true });
-        }
-        cb(null, uploadsDir);
-    },
-    filename: (req, file, cb) => {
-        const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
-        const ext = path.extname(file.originalname).toLowerCase();
-        cb(null, `room-${uniqueSuffix}${ext}`);
-    },
-});
-
 const upload = multer({
-    storage,
+    storage: multer.memoryStorage(),
     limits: { fileSize: 5 * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
         if (file.mimetype && file.mimetype.startsWith("image/")) {
@@ -66,7 +47,7 @@ function parseAmenities(amenities) {
     return [];
 }
 
-function buildRoomPayload(req) {
+async function buildRoomPayload(req) {
     const {
         roomNumber,
         roomType,
@@ -83,9 +64,7 @@ function buildRoomPayload(req) {
     } = req.body;
 
     const parsedUrls = parseImageUrls(imageUrls);
-    const uploadedUrls = (req.files || []).map(
-        (file) => `${req.protocol}://${req.get("host")}/uploads/${file.filename}`
-    );
+    const uploadedUrls = await storeRoomImages(req.files || [], req);
 
     const parsedIsAvailable =
         isAvailable === undefined
@@ -132,7 +111,7 @@ router.post(
     upload.array("images", 5),
     async (req, res) => {
         try {
-            const payload = buildRoomPayload(req);
+            const payload = await buildRoomPayload(req);
             const newRoom = new roomModel(payload);
             const room = await newRoom.save();
             await logActivity({
@@ -169,7 +148,7 @@ router.patch(
                 return res.status(404).send({ msg: "Room not found", status: false });
             }
 
-            const payload = buildRoomPayload(req);
+            const payload = await buildRoomPayload(req);
             if (req.body.roomNumber !== undefined) {
                 existingRoom.roomNumber = payload.roomNumber;
             }

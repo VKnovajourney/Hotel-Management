@@ -7,6 +7,7 @@ import api, {
 } from "../../utils/api";
 import {
   AdminAnalyticsTab,
+  AdminCategoriesTab,
   AdminConfigTab,
   AdminLogsTab,
   AdminPaymentsTab,
@@ -249,9 +250,11 @@ function AdminHome() {
   const [rooms, setRooms] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [users, setUsers] = useState([]);
+  const [staffProfiles, setStaffProfiles] = useState([]);
   const [payments, setPayments] = useState([]);
   const [logs, setLogs] = useState([]);
   const [hotels, setHotels] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [health, setHealth] = useState(null);
   const [config, setConfig] = useState(null);
@@ -286,9 +289,11 @@ function AdminHome() {
       roomsRes,
       bookingsRes,
       usersRes,
+      staffRes,
       paymentsRes,
       logsRes,
       hotelsRes,
+      categoriesRes,
       analyticsRes,
       healthRes,
       configRes,
@@ -296,9 +301,11 @@ function AdminHome() {
       api.get("/room/getallrooms"),
       api.get("/booking/allbookings", { headers }),
       api.get("/user/all", { headers }),
+      api.get("/admin/staff", { headers }),
       api.get("/payment/all", { headers }),
       api.get("/admin/logs?limit=50", { headers }),
       api.get("/hotel"),
+      api.get("/hotel/categories"),
       api.get("/admin/analytics", { headers }),
       api.get("/admin/health", { headers }),
       api.get("/admin/config", { headers }),
@@ -307,9 +314,11 @@ function AdminHome() {
       rooms: Array.isArray(roomsRes.data) ? roomsRes.data : [],
       bookings: Array.isArray(bookingsRes.data) ? bookingsRes.data : [],
       users: Array.isArray(usersRes.data) ? usersRes.data : [],
+      staffProfiles: Array.isArray(staffRes.data) ? staffRes.data : [],
       payments: Array.isArray(paymentsRes.data) ? paymentsRes.data : [],
       logs: Array.isArray(logsRes.data?.logs) ? logsRes.data.logs : [],
       hotels: Array.isArray(hotelsRes.data) ? hotelsRes.data : [],
+      categories: Array.isArray(categoriesRes.data) ? categoriesRes.data : [],
       analytics: analyticsRes.data || null,
       health: healthRes.data || null,
       config: configRes.data?.config || null,
@@ -325,9 +334,11 @@ function AdminHome() {
           setRooms(data.rooms);
           setBookings(data.bookings);
           setUsers(data.users);
+          setStaffProfiles(data.staffProfiles);
           setPayments(data.payments);
           setLogs(data.logs);
           setHotels(data.hotels);
+          setCategories(data.categories);
           setAnalytics(data.analytics);
           setHealth(data.health);
           setConfig(data.config);
@@ -355,9 +366,11 @@ function AdminHome() {
       setRooms(data.rooms);
       setBookings(data.bookings);
       setUsers(data.users);
+      setStaffProfiles(data.staffProfiles);
       setPayments(data.payments);
       setLogs(data.logs);
       setHotels(data.hotels);
+      setCategories(data.categories);
       setAnalytics(data.analytics);
       setHealth(data.health);
       setConfig(data.config);
@@ -614,6 +627,13 @@ function AdminHome() {
         </button>
         <button
           type="button"
+          className={`tab-btn ${activeTab === "categories" ? "active" : ""}`}
+          onClick={() => setActiveTab("categories")}
+        >
+          Categories ({categories.length})
+        </button>
+        <button
+          type="button"
           className={`tab-btn ${activeTab === "config" ? "active" : ""}`}
           onClick={() => setActiveTab("config")}
         >
@@ -808,7 +828,12 @@ function AdminHome() {
       )}
 
       {activeTab === "users" && (
-        <AdminUsersTab users={users} onRefresh={handleRefresh} />
+        <AdminUsersTab
+          users={users}
+          staffProfiles={staffProfiles}
+          hotels={hotels}
+          onRefresh={handleRefresh}
+        />
       )}
 
       {activeTab === "payments" && (
@@ -816,6 +841,10 @@ function AdminHome() {
       )}
 
       {activeTab === "logs" && <AdminLogsTab logs={logs} />}
+
+      {activeTab === "categories" && (
+        <AdminCategoriesTab categories={categories} onRefresh={handleRefresh} />
+      )}
 
       {activeTab === "config" && (
         <AdminConfigTab

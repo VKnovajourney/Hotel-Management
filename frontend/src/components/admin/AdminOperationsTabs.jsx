@@ -132,7 +132,7 @@ export function AdminAnalyticsTab({ analytics, health }) {
   );
 }
 
-export function AdminUsersTab({ users, onRefresh }) {
+export function AdminUsersTab({ users, staffProfiles = [], hotels = [], onRefresh }) {
   const [staffForm, setStaffForm] = useState({
     name: "",
     number: "",
@@ -171,6 +171,18 @@ export function AdminUsersTab({ users, onRefresh }) {
       await onRefresh();
     } catch (error) {
       toast.error(getErrorMessage(error, "Failed to update user status"));
+    }
+  };
+
+  const handleStaffUpdate = async (profileId, patch) => {
+    try {
+      const res = await api.patch(`/admin/staff/${profileId}`, patch, {
+        headers: getAuthHeaders(),
+      });
+      toast.success(res.data?.msg || "Staff assignment updated");
+      await onRefresh();
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Failed to update staff roster"));
     }
   };
 
@@ -337,6 +349,105 @@ export function AdminUsersTab({ users, onRefresh }) {
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div className="card">
+        <h3>Staff Roster & Shift Assignments ({staffProfiles.length})</h3>
+        {staffProfiles.length === 0 ? (
+          <p style={{ color: "var(--text-muted)" }}>
+            No staff profiles yet. Create a staff account above or promote a user to staff.
+          </p>
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Staff Member</th>
+                  <th>Position</th>
+                  <th>Department</th>
+                  <th>Shift</th>
+                  <th>Assigned Property</th>
+                  <th>Duty Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {staffProfiles.map((sp) => (
+                  <tr key={sp._id}>
+                    <td>
+                      <div>{sp.userId?.name || "Unknown"}</div>
+                      <small style={{ color: "var(--text-muted)" }}>
+                        {sp.userId?.email}
+                      </small>
+                    </td>
+                    <td>{sp.position}</td>
+                    <td>
+                      <select
+                        className="form-control"
+                        style={{ padding: "0.3rem 0.5rem" }}
+                        value={sp.department}
+                        onChange={(e) =>
+                          handleStaffUpdate(sp._id, { department: e.target.value })
+                        }
+                      >
+                        <option value="front_desk">Front Desk</option>
+                        <option value="housekeeping">Housekeeping</option>
+                        <option value="maintenance">Maintenance</option>
+                        <option value="concierge">Concierge</option>
+                        <option value="management">Management</option>
+                      </select>
+                    </td>
+                    <td>
+                      <select
+                        className="form-control"
+                        style={{ padding: "0.3rem 0.5rem" }}
+                        value={sp.shift}
+                        onChange={(e) =>
+                          handleStaffUpdate(sp._id, { shift: e.target.value })
+                        }
+                      >
+                        <option value="morning">Morning</option>
+                        <option value="afternoon">Afternoon</option>
+                        <option value="night">Night</option>
+                      </select>
+                    </td>
+                    <td>
+                      <select
+                        className="form-control"
+                        style={{ padding: "0.3rem 0.5rem" }}
+                        value={sp.hotelId?._id || sp.hotelId || ""}
+                        onChange={(e) =>
+                          handleStaffUpdate(sp._id, {
+                            hotelId: e.target.value || null,
+                          })
+                        }
+                      >
+                        <option value="">Unassigned</option>
+                        {hotels.map((h) => (
+                          <option key={h._id} value={h._id}>
+                            {h.name}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${
+                          sp.isOnDuty ? "btn-primary" : "btn-outline"
+                        }`}
+                        onClick={() =>
+                          handleStaffUpdate(sp._id, { isOnDuty: !sp.isOnDuty })
+                        }
+                      >
+                        {sp.isOnDuty ? "On Duty" : "Off Duty"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -633,6 +744,176 @@ export function AdminConfigTab({ hotels, config, onRefresh }) {
             <span className="badge badge-success">Active</span>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+export function AdminCategoriesTab({ categories = [], onRefresh }) {
+  const [form, setForm] = useState({
+    name: "",
+    basePrice: "",
+    maxOccupancy: "2",
+    seasonalMultiplier: "1",
+    amenities: "",
+    description: "",
+  });
+  const [saving, setSaving] = useState(false);
+
+  const handleCreateCategory = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await api.post(
+        "/hotel/categories",
+        {
+          name: form.name,
+          basePrice: Number(form.basePrice),
+          maxOccupancy: Number(form.maxOccupancy),
+          seasonalMultiplier: Number(form.seasonalMultiplier) || 1,
+          amenities: form.amenities
+            .split(",")
+            .map((a) => a.trim())
+            .filter(Boolean),
+          description: form.description,
+        },
+        { headers: getAuthHeaders() }
+      );
+      toast.success(res.data?.msg || "Category created");
+      setForm({
+        name: "",
+        basePrice: "",
+        maxOccupancy: "2",
+        seasonalMultiplier: "1",
+        amenities: "",
+        description: "",
+      });
+      await onRefresh();
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Failed to create category"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="grid-2" style={{ alignItems: "start" }}>
+      <div className="card">
+        <h3>Add Room Category</h3>
+        <form onSubmit={handleCreateCategory}>
+          <div className="form-group">
+            <label htmlFor="cat-name">Category Name</label>
+            <input
+              id="cat-name"
+              type="text"
+              className="form-control"
+              placeholder="e.g. Presidential Suite"
+              value={form.name}
+              onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+              required
+            />
+          </div>
+          <div className="form-grid">
+            <div className="form-group">
+              <label htmlFor="cat-price">Base Price ($)</label>
+              <input
+                id="cat-price"
+                type="number"
+                min={1}
+                className="form-control"
+                value={form.basePrice}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, basePrice: e.target.value }))
+                }
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="cat-occ">Max Occupancy</label>
+              <input
+                id="cat-occ"
+                type="number"
+                min={1}
+                className="form-control"
+                value={form.maxOccupancy}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, maxOccupancy: e.target.value }))
+                }
+                required
+              />
+            </div>
+          </div>
+          <div className="form-grid">
+            <div className="form-group">
+              <label htmlFor="cat-mult">Seasonal Multiplier</label>
+              <input
+                id="cat-mult"
+                type="number"
+                step="0.1"
+                min="0.5"
+                max="5"
+                className="form-control"
+                value={form.seasonalMultiplier}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, seasonalMultiplier: e.target.value }))
+                }
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="cat-amen">Amenities (comma-separated)</label>
+              <input
+                id="cat-amen"
+                type="text"
+                className="form-control"
+                placeholder="Wi-Fi, Mini Bar, Ocean View"
+                value={form.amenities}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, amenities: e.target.value }))
+                }
+              />
+            </div>
+          </div>
+          <div className="form-group">
+            <label htmlFor="cat-desc">Description</label>
+            <textarea
+              id="cat-desc"
+              rows={2}
+              className="form-control"
+              value={form.description}
+              onChange={(e) =>
+                setForm((p) => ({ ...p, description: e.target.value }))
+              }
+            />
+          </div>
+          <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>
+            {saving ? "Saving..." : "+ Create Category"}
+          </button>
+        </form>
+      </div>
+
+      <div className="card">
+        <h3>Room Categories ({categories.length})</h3>
+        {categories.length === 0 ? (
+          <p style={{ color: "var(--text-muted)" }}>No room categories defined yet.</p>
+        ) : (
+          categories.map((cat) => (
+            <div key={cat._id} className="notification-item">
+              <div>
+                <strong>{cat.name}</strong>
+                <p style={{ margin: "0.2rem 0", fontSize: "0.88rem" }}>
+                  Base ${cat.basePrice}/night · Max {cat.maxOccupancy} guests · Multiplier{" "}
+                  {cat.seasonalMultiplier}x
+                </p>
+                {cat.description && (
+                  <small style={{ color: "var(--text-muted)" }}>{cat.description}</small>
+                )}
+              </div>
+              <span className="badge badge-neutral">
+                {cat.amenities?.length || 0} amenities
+              </span>
+            </div>
+          ))
+        )}
       </div>
     </div>
   );
