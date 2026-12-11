@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
 import { FaBell, FaHotel, FaMoon, FaSignOutAlt, FaSun } from "react-icons/fa";
 import { toast } from "react-toastify";
-import api, { clearAuthStorage, getAuthHeaders, getStoredUser } from "../../utils/api";
+import { logout } from "../../store/authSlice";
+import { clearNotifications, fetchNotifications } from "../../store/notificationsSlice";
 
 function Navbar() {
   const navigate = useNavigate();
+  const dispatch = useDispatch();
   useLocation(); // Ensure navbar re-renders on route transitions
 
-  const token = localStorage.getItem("token");
-  const user = token ? getStoredUser() : null;
-  const [unreadCount, setUnreadCount] = useState(0);
+  const { token, user } = useSelector((state) => state.auth);
+  const unreadCount = useSelector((state) => state.notifications.unreadCount);
+  const userId = user?.id || null;
   const [theme, setTheme] = useState(() => localStorage.getItem("theme") || "light");
 
   useEffect(() => {
@@ -19,27 +22,16 @@ function Navbar() {
   }, [theme]);
 
   useEffect(() => {
-    let active = true;
-    if (!token || !user) {
-      setUnreadCount(0);
-      return undefined;
+    if (token && userId) {
+      dispatch(fetchNotifications());
     }
-    api
-      .get("/notification/my", { headers: getAuthHeaders() })
-      .then((res) => {
-        if (active) {
-          setUnreadCount(res.data?.unreadCount || 0);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [token, user?.id]);
+  }, [token, userId, dispatch]);
+
+  const visibleUnreadCount = user ? unreadCount : 0;
 
   const handleLogout = () => {
-    clearAuthStorage();
-    setUnreadCount(0);
+    dispatch(logout());
+    dispatch(clearNotifications());
     toast.info("Logged out successfully");
     navigate("/login");
   };
@@ -120,7 +112,7 @@ function Navbar() {
                 }
               >
                 <FaBell style={{ marginRight: "0.3rem" }} />
-                Portal {unreadCount > 0 ? `(${unreadCount})` : ""}
+                Portal {visibleUnreadCount > 0 ? `(${visibleUnreadCount})` : ""}
               </NavLink>
             </>
           )}

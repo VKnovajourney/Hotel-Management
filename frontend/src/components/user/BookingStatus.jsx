@@ -27,22 +27,47 @@ function BookingStatus() {
 
   const [invoice, setInvoice] = useState(null);
 
+  const fetchMyBookings = useCallback(async () => {
+    const res = await api.get("/booking/mybookings", {
+      headers: getAuthHeaders(),
+    });
+    return Array.isArray(res.data) ? res.data : [];
+  }, []);
+
   const loadMyBookings = useCallback(async () => {
     try {
-      const res = await api.get("/booking/mybookings", {
-        headers: getAuthHeaders(),
-      });
-      setBookings(Array.isArray(res.data) ? res.data : []);
+      const data = await fetchMyBookings();
+      setBookings(data);
     } catch (error) {
       toast.error(getErrorMessage(error, "Failed to load your bookings"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchMyBookings]);
 
   useEffect(() => {
-    loadMyBookings();
-  }, [loadMyBookings]);
+    let active = true;
+    async function init() {
+      try {
+        const data = await fetchMyBookings();
+        if (active) {
+          setBookings(data);
+        }
+      } catch (error) {
+        if (active) {
+          toast.error(getErrorMessage(error, "Failed to load your bookings"));
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+    init();
+    return () => {
+      active = false;
+    };
+  }, [fetchMyBookings]);
 
   const activeBookings = useMemo(
     () =>

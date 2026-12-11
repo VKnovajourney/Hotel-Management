@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
 import { FaCalendarPlus, FaStar, FaUsers } from "react-icons/fa";
 import { toast } from "react-toastify";
 import api, {
   getAuthHeaders,
   getErrorMessage,
-  getStoredUser,
   getTodayInputValue,
 } from "../../utils/api";
+import { fetchRooms } from "../../store/roomsSlice";
 import RoomImage from "../common/RoomImage";
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
@@ -15,11 +16,11 @@ const PAGE_SIZE = 6;
 
 function UserHome() {
   const navigate = useNavigate();
-  const user = getStoredUser();
+  const dispatch = useDispatch();
+  const user = useSelector((state) => state.auth.user);
+  const { items: rooms, loading } = useSelector((state) => state.rooms);
   const today = getTodayInputValue();
 
-  const [rooms, setRooms] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [roomTypeFilter, setRoomTypeFilter] = useState("All");
   const [searchTerm, setSearchTerm] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
@@ -35,28 +36,12 @@ function UserHome() {
   const [bookingLoading, setBookingLoading] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    async function fetchRooms() {
-      try {
-        const res = await api.get("/room/getallrooms");
-        if (active) {
-          setRooms(Array.isArray(res.data) ? res.data : []);
-        }
-      } catch (error) {
-        if (active) {
-          toast.error(getErrorMessage(error, "Failed to load rooms"));
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-    fetchRooms();
-    return () => {
-      active = false;
-    };
-  }, []);
+    dispatch(fetchRooms())
+      .unwrap()
+      .catch((errMsg) => {
+        toast.error(errMsg || "Failed to load rooms");
+      });
+  }, [dispatch]);
 
   const roomTypes = useMemo(() => {
     const types = new Set(rooms.map((r) => r.roomType).filter(Boolean));

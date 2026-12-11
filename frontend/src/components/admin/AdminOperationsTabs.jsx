@@ -1,20 +1,39 @@
 import { useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { toast } from "react-toastify";
 import api, { formatDate, getAuthHeaders, getErrorMessage } from "../../utils/api";
+
+const CHART_COLORS = ["#1d4ed8", "#16a34a", "#d97706", "#dc2626", "#7c3aed"];
 
 export function AdminAnalyticsTab({ analytics, health }) {
   if (!analytics) {
     return <div className="empty-state">No analytics data loaded yet.</div>;
   }
 
-  const maxTypeRevenue = Math.max(
-    1,
-    ...(analytics.bookingsByRoomType || []).map((item) => item.revenue || 0)
-  );
-  const maxMonthRevenue = Math.max(
-    1,
-    ...(analytics.revenueByMonth || []).map((item) => item.revenue || 0)
-  );
+  const roomTypeData = (analytics.bookingsByRoomType || []).map((item) => ({
+    name: item._id,
+    revenue: item.revenue || 0,
+    bookings: item.bookings || 0,
+  }));
+  const monthlyData = (analytics.revenueByMonth || []).map((item) => ({
+    period: item.period,
+    revenue: item.revenue || 0,
+  }));
+  const statusData = (analytics.bookingsByStatus || []).map((item) => ({
+    name: item._id,
+    value: item.count || 0,
+  }));
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
@@ -44,52 +63,71 @@ export function AdminAnalyticsTab({ analytics, health }) {
       <div className="grid-2">
         <div className="card">
           <h3>Revenue by Room Type</h3>
-          {(analytics.bookingsByRoomType || []).length === 0 ? (
+          {roomTypeData.length === 0 ? (
             <p style={{ color: "var(--text-muted)" }}>No booking revenue data yet.</p>
           ) : (
-            <div className="chart-list">
-              {analytics.bookingsByRoomType.map((item) => (
-                <div key={item._id} className="chart-row">
-                  <span>{item._id}</span>
-                  <div className="chart-track">
-                    <div
-                      className="chart-fill"
-                      style={{
-                        width: `${Math.round(((item.revenue || 0) / maxTypeRevenue) * 100)}%`,
-                      }}
-                    />
-                  </div>
-                  <strong>${item.revenue}</strong>
-                </div>
-              ))}
+            <div style={{ width: "100%", height: 260 }}>
+              <ResponsiveContainer>
+                <BarChart data={roomTypeData}>
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                  <XAxis dataKey="name" />
+                  <YAxis />
+                  <Tooltip />
+                  <Bar dataKey="revenue" fill="#1d4ed8" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
           )}
         </div>
 
         <div className="card">
           <h3>Monthly Paid Revenue</h3>
-          {(analytics.revenueByMonth || []).length === 0 ? (
+          {monthlyData.length === 0 ? (
             <p style={{ color: "var(--text-muted)" }}>No completed payments yet.</p>
           ) : (
-            <div className="chart-list">
-              {analytics.revenueByMonth.map((item) => (
-                <div key={item.period} className="chart-row">
-                  <span>{item.period}</span>
-                  <div className="chart-track">
-                    <div
-                      className="chart-fill"
-                      style={{
-                        width: `${Math.round(((item.revenue || 0) / maxMonthRevenue) * 100)}%`,
-                      }}
-                    />
-                  </div>
-                  <strong>${item.revenue}</strong>
-                </div>
-              ))}
+            <div style={{ width: "100%", height: 260 }}>
+              <ResponsiveContainer>
+                <BarChart data={monthlyData}>
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                  <XAxis dataKey="period" />
+                  <YAxis />
+                  <Tooltip />
+                  <Bar dataKey="revenue" fill="#16a34a" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
           )}
         </div>
       </div>
+
+      {statusData.length > 0 && (
+        <div className="card">
+          <h3>Bookings Breakdown by Status</h3>
+          <div style={{ width: "100%", height: 260 }}>
+            <ResponsiveContainer>
+              <PieChart>
+                <Pie
+                  data={statusData}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  outerRadius={85}
+                  label
+                >
+                  {statusData.map((entry, idx) => (
+                    <Cell
+                      key={entry.name}
+                      fill={CHART_COLORS[idx % CHART_COLORS.length]}
+                    />
+                  ))}
+                </Pie>
+                <Tooltip />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -39,22 +39,53 @@ function RoomDetails() {
   });
   const [submittingReview, setSubmittingReview] = useState(false);
 
+  const fetchRoomDetails = useCallback(async () => {
+    const res = await api.get(`/room/${id}`);
+    return {
+      room: res.data?.room || null,
+      reviews: Array.isArray(res.data?.reviews) ? res.data.reviews : [],
+      bookedDates: Array.isArray(res.data?.bookedDates) ? res.data.bookedDates : [],
+    };
+  }, [id]);
+
   const loadRoomDetails = useCallback(async () => {
     try {
-      const res = await api.get(`/room/${id}`);
-      setRoom(res.data?.room || null);
-      setReviews(Array.isArray(res.data?.reviews) ? res.data.reviews : []);
-      setBookedDates(Array.isArray(res.data?.bookedDates) ? res.data.bookedDates : []);
+      const data = await fetchRoomDetails();
+      setRoom(data.room);
+      setReviews(data.reviews);
+      setBookedDates(data.bookedDates);
     } catch (error) {
       toast.error(getErrorMessage(error, "Failed to load room details"));
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [fetchRoomDetails]);
 
   useEffect(() => {
-    loadRoomDetails();
-  }, [loadRoomDetails]);
+    let active = true;
+    async function init() {
+      try {
+        const data = await fetchRoomDetails();
+        if (active) {
+          setRoom(data.room);
+          setReviews(data.reviews);
+          setBookedDates(data.bookedDates);
+        }
+      } catch (error) {
+        if (active) {
+          toast.error(getErrorMessage(error, "Failed to load room details"));
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+    init();
+    return () => {
+      active = false;
+    };
+  }, [fetchRoomDetails]);
 
   const stayEstimate = useMemo(() => {
     if (!room || !fromDate || !toDate) return { totalDays: 0, totalAmount: 0 };

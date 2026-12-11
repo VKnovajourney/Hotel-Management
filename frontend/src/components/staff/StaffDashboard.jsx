@@ -14,27 +14,58 @@ function StaffDashboard() {
   const [loading, setLoading] = useState(true);
   const [staffNotesMap, setStaffNotesMap] = useState({});
 
+  const fetchStaffData = useCallback(async () => {
+    const headers = getAuthHeaders();
+    const [bookingsRes, roomsRes, servicesRes] = await Promise.all([
+      api.get("/booking/allbookings", { headers }),
+      api.get("/room/getallrooms"),
+      api.get("/service/all", { headers }),
+    ]);
+    return {
+      bookings: Array.isArray(bookingsRes.data) ? bookingsRes.data : [],
+      rooms: Array.isArray(roomsRes.data) ? roomsRes.data : [],
+      services: Array.isArray(servicesRes.data) ? servicesRes.data : [],
+    };
+  }, []);
+
   const loadStaffData = useCallback(async () => {
     try {
-      const headers = getAuthHeaders();
-      const [bookingsRes, roomsRes, servicesRes] = await Promise.all([
-        api.get("/booking/allbookings", { headers }),
-        api.get("/room/getallrooms"),
-        api.get("/service/all", { headers }),
-      ]);
-      setBookings(Array.isArray(bookingsRes.data) ? bookingsRes.data : []);
-      setRooms(Array.isArray(roomsRes.data) ? roomsRes.data : []);
-      setServices(Array.isArray(servicesRes.data) ? servicesRes.data : []);
+      const data = await fetchStaffData();
+      setBookings(data.bookings);
+      setRooms(data.rooms);
+      setServices(data.services);
     } catch (error) {
       toast.error(getErrorMessage(error, "Failed to load staff operations"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchStaffData]);
 
   useEffect(() => {
-    loadStaffData();
-  }, [loadStaffData]);
+    let active = true;
+    async function init() {
+      try {
+        const data = await fetchStaffData();
+        if (active) {
+          setBookings(data.bookings);
+          setRooms(data.rooms);
+          setServices(data.services);
+        }
+      } catch (error) {
+        if (active) {
+          toast.error(getErrorMessage(error, "Failed to load staff operations"));
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+    init();
+    return () => {
+      active = false;
+    };
+  }, [fetchStaffData]);
 
   const handleBookingAction = async (bookingId, action) => {
     try {

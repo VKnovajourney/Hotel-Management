@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
+import { useDispatch } from "react-redux";
 import { toast } from "react-toastify";
 import api, {
   formatDate,
   getAuthHeaders,
   getErrorMessage,
 } from "../../utils/api";
+import { updateStoredUser } from "../../store/authSlice";
+import { decrementUnread, resetUnread } from "../../store/notificationsSlice";
 
 function GuestDashboard() {
+  const dispatch = useDispatch();
   const [activeTab, setActiveTab] = useState("notifications");
   const [profile, setProfile] = useState(null);
   const [profileForm, setProfileForm] = useState({
@@ -36,43 +40,79 @@ function GuestDashboard() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [submittingService, setSubmittingService] = useState(false);
 
+  const fetchPortalData = useCallback(async () => {
+    const headers = getAuthHeaders();
+    const [profileRes, notifRes, serviceRes, bookingsRes, paymentsRes] =
+      await Promise.all([
+        api.get("/user/profile", { headers }),
+        api.get("/notification/my", { headers }),
+        api.get("/service/my", { headers }),
+        api.get("/booking/mybookings", { headers }),
+        api.get("/payment/my", { headers }),
+      ]);
+
+    return {
+      user: profileRes.data?.user || null,
+      notifications: Array.isArray(notifRes.data?.notifications)
+        ? notifRes.data.notifications
+        : [],
+      services: Array.isArray(serviceRes.data) ? serviceRes.data : [],
+      bookings: Array.isArray(bookingsRes.data) ? bookingsRes.data : [],
+      payments: Array.isArray(paymentsRes.data) ? paymentsRes.data : [],
+    };
+  }, []);
+
+  const applyPortalData = useCallback((data) => {
+    if (data.user) {
+      setProfile(data.user);
+      setProfileForm({
+        name: data.user.name || "",
+        number: data.user.number || "",
+        gender: data.user.gender || "Male",
+        age: String(data.user.age ?? ""),
+        emailNotifications: data.user.preferences?.emailNotifications !== false,
+      });
+    }
+    setNotifications(data.notifications);
+    setServices(data.services);
+    setBookings(data.bookings);
+    setPayments(data.payments);
+  }, []);
+
   const loadPortalData = useCallback(async () => {
     try {
-      const headers = getAuthHeaders();
-      const [profileRes, notifRes, serviceRes, bookingsRes, paymentsRes] =
-        await Promise.all([
-          api.get("/user/profile", { headers }),
-          api.get("/notification/my", { headers }),
-          api.get("/service/my", { headers }),
-          api.get("/booking/mybookings", { headers }),
-          api.get("/payment/my", { headers }),
-        ]);
-
-      const u = profileRes.data?.user;
-      if (u) {
-        setProfile(u);
-        setProfileForm({
-          name: u.name || "",
-          number: u.number || "",
-          gender: u.gender || "Male",
-          age: String(u.age ?? ""),
-          emailNotifications: u.preferences?.emailNotifications !== false,
-        });
-      }
-      setNotifications(Array.isArray(notifRes.data?.notifications) ? notifRes.data.notifications : []);
-      setServices(Array.isArray(serviceRes.data) ? serviceRes.data : []);
-      setBookings(Array.isArray(bookingsRes.data) ? bookingsRes.data : []);
-      setPayments(Array.isArray(paymentsRes.data) ? paymentsRes.data : []);
+      const data = await fetchPortalData();
+      applyPortalData(data);
     } catch (error) {
       toast.error(getErrorMessage(error, "Failed to load guest portal"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchPortalData, applyPortalData]);
 
   useEffect(() => {
-    loadPortalData();
-  }, [loadPortalData]);
+    let active = true;
+    async function init() {
+      try {
+        const data = await fetchPortalData();
+        if (active) {
+          applyPortalData(data);
+        }
+      } catch (error) {
+        if (active) {
+          toast.error(getErrorMessage(error, "Failed to load guest portal"));
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+    init();
+    return () => {
+      active = false;
+    };
+  }, [fetchPortalData, applyPortalData]);
 
   const handleMarkRead = async (id) => {
     try {
@@ -80,6 +120,7 @@ function GuestDashboard() {
       setNotifications((prev) =>
         prev.map((n) => (n._id === id ? { ...n, isRead: true } : n))
       );
+      dispatch(decrementUnread());
     } catch (error) {
       toast.error(getErrorMessage(error, "Could not update notification"));
     }
@@ -89,6 +130,7 @@ function GuestDashboard() {
     try {
       await api.patch("/notification/read-all", {}, { headers: getAuthHeaders() });
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      dispatch(resetUnread());
       toast.success("All notifications marked as read");
     } catch (error) {
       toast.error(getErrorMessage(error, "Failed to update notifications"));
@@ -114,7 +156,7 @@ function GuestDashboard() {
       );
       if (res.data?.user) {
         setProfile(res.data.user);
-        localStorage.setItem("user", JSON.stringify(res.data.user));
+        dispatch(updateStoredUser(res.data.user));
       }
       toast.success(res.data?.msg || "Profile updated");
     } catch (error) {

@@ -14,22 +14,47 @@ function BookingHistory() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [invoice, setInvoice] = useState(null);
 
+  const fetchHistory = useCallback(async () => {
+    const res = await api.get("/booking/mybookings", {
+      headers: getAuthHeaders(),
+    });
+    return Array.isArray(res.data) ? res.data : [];
+  }, []);
+
   const loadHistory = useCallback(async () => {
     try {
-      const res = await api.get("/booking/mybookings", {
-        headers: getAuthHeaders(),
-      });
-      setBookings(Array.isArray(res.data) ? res.data : []);
+      const data = await fetchHistory();
+      setBookings(data);
     } catch (error) {
       toast.error(getErrorMessage(error, "Failed to load booking history"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchHistory]);
 
   useEffect(() => {
-    loadHistory();
-  }, [loadHistory]);
+    let active = true;
+    async function init() {
+      try {
+        const data = await fetchHistory();
+        if (active) {
+          setBookings(data);
+        }
+      } catch (error) {
+        if (active) {
+          toast.error(getErrorMessage(error, "Failed to load booking history"));
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+    init();
+    return () => {
+      active = false;
+    };
+  }, [fetchHistory]);
 
   const stats = useMemo(() => {
     const activeCount = bookings.filter((b) =>

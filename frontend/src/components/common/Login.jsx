@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useDispatch } from "react-redux";
 import { toast } from "react-toastify";
 import api, { getErrorMessage } from "../../utils/api";
+import { setCredentials } from "../../store/authSlice";
 
 function Login() {
   const navigate = useNavigate();
+  const dispatch = useDispatch();
   const [formData, setFormData] = useState({
     email: "",
     password: "",
@@ -25,8 +28,12 @@ function Login() {
         password: formData.password,
       });
 
-      localStorage.setItem("token", res.data.token);
-      localStorage.setItem("user", JSON.stringify(res.data.user));
+      dispatch(
+        setCredentials({
+          token: res.data.token,
+          user: res.data.user,
+        })
+      );
       toast.success(res.data?.msg || "Login successful");
 
       if (res.data?.user?.role === "admin") {
