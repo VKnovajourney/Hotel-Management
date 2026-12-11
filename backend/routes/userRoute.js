@@ -5,7 +5,11 @@ const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const userModel = require("../models/userModel");
 const StaffProfile = require("../models/staffProfileModel");
-const { verifyToken, requireAdmin } = require("../middlewares/authMiddleware");
+const {
+    verifyToken,
+    requireAdmin,
+    getPrimaryAdminEmail,
+} = require("../middlewares/authMiddleware");
 const { createRateLimiter } = require("../middlewares/securityMiddleware");
 const { logActivity } = require("../utils/auditLogger");
 const { createNotification } = require("../utils/notificationHelper");
@@ -177,7 +181,7 @@ router.post("/Login", authLimiter, async (req, res) => {
         }
 
         const token = jwt.sign(
-            { id: user._id, role: user.role },
+            { id: user._id, role: user.role, email: user.email },
             process.env.JWT_SECRET,
             { expiresIn: "1d" }
         );
@@ -485,6 +489,20 @@ router.patch("/:id/role", verifyToken, requireAdmin, async (req, res) => {
             return res.status(404).send({ msg: "User not found", status: false });
         }
 
+        const primaryAdminEmail = getPrimaryAdminEmail();
+        if (user.email === primaryAdminEmail && role !== "admin") {
+            return res.status(400).send({
+                msg: `Primary admin (${primaryAdminEmail}) role cannot be changed`,
+                status: false,
+            });
+        }
+        if (role === "admin" && user.email !== primaryAdminEmail) {
+            return res.status(403).send({
+                msg: `Only ${primaryAdminEmail} is allowed to hold the admin role`,
+                status: false,
+            });
+        }
+
         const previousRole = user.role;
         user.role = role;
         await user.save();
@@ -530,14 +548,22 @@ router.patch("/:id/status", verifyToken, requireAdmin, async (req, res) => {
             return res.status(400).send({ msg: "Cannot deactivate your own admin account", status: false });
         }
 
+        const userToCheck = await userModel.findById(id).select("email");
+        if (!userToCheck) {
+            return res.status(404).send({ msg: "User not found", status: false });
+        }
+        if (userToCheck.email === getPrimaryAdminEmail() && isActive === false) {
+            return res.status(400).send({
+                msg: "Primary admin account cannot be deactivated",
+                status: false,
+            });
+        }
+
         const user = await userModel.findByIdAndUpdate(
             id,
             { isActive: Boolean(isActive) },
             { new: true }
         );
-        if (!user) {
-            return res.status(404).send({ msg: "User not found", status: false });
-        }
 
         await logActivity({
             actorId: req.user.id,

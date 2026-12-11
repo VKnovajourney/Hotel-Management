@@ -314,22 +314,27 @@ export function AdminUsersTab({ users, staffProfiles = [], hotels = [], onRefres
             </tr>
           </thead>
           <tbody>
-            {users.map((u) => (
+            {users.map((u) => {
+              const isPrimaryAdmin = u.email === "admin@example.com";
+              return (
               <tr key={u._id}>
                 <td>{u.name}</td>
                 <td>{u.email}</td>
                 <td>{u.number}</td>
                 <td>
-                  <select
-                    className="form-control"
-                    style={{ minWidth: "105px", padding: "0.3rem 0.5rem" }}
-                    value={u.role}
-                    onChange={(e) => handleRoleChange(u._id, e.target.value)}
-                  >
-                    <option value="user">user</option>
-                    <option value="staff">staff</option>
-                    <option value="admin">admin</option>
-                  </select>
+                  {isPrimaryAdmin ? (
+                    <span className="badge badge-info">admin (Primary)</span>
+                  ) : (
+                    <select
+                      className="form-control"
+                      style={{ minWidth: "105px", padding: "0.3rem 0.5rem" }}
+                      value={u.role}
+                      onChange={(e) => handleRoleChange(u._id, e.target.value)}
+                    >
+                      <option value="user">user</option>
+                      <option value="staff">staff</option>
+                    </select>
+                  )}
                 </td>
                 <td>
                   <span className={`badge ${u.isActive !== false ? "badge-success" : "badge-danger"}`}>
@@ -337,16 +342,21 @@ export function AdminUsersTab({ users, staffProfiles = [], hotels = [], onRefres
                   </span>
                 </td>
                 <td>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm"
-                    onClick={() => handleToggleActive(u._id, u.isActive !== false)}
-                  >
-                    {u.isActive !== false ? "Deactivate" : "Activate"}
-                  </button>
+                  {isPrimaryAdmin ? (
+                    "—"
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => handleToggleActive(u._id, u.isActive !== false)}
+                    >
+                      {u.isActive !== false ? "Deactivate" : "Activate"}
+                    </button>
+                  )}
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

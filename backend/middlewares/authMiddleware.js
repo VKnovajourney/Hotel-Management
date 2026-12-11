@@ -1,4 +1,11 @@
 const jwt = require("jsonwebtoken");
+const userModel = require("../models/userModel");
+
+function getPrimaryAdminEmail() {
+    return (process.env.PRIMARY_ADMIN_EMAIL || "admin@example.com")
+        .trim()
+        .toLowerCase();
+}
 
 const verifyToken = (req, res, next) => {
     const authHeader = req.headers.authorization;
@@ -9,7 +16,7 @@ const verifyToken = (req, res, next) => {
     const token = authHeader.split(" ")[1];
     try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        req.user = decoded; // { id, role }
+        req.user = decoded; // { id, role, email }
         next();
     } catch (error) {
         return res.status(401).send({ msg: "Unauthorized: invalid or expired token", status: false });
@@ -28,7 +35,43 @@ const requireRoles = (...allowedRoles) => {
     };
 };
 
-const requireAdmin = requireRoles("admin");
+const requireAdmin = async (req, res, next) => {
+    if (!req.user || req.user.role !== "admin") {
+        return res.status(403).send({
+            msg: "Forbidden: requires primary admin access",
+            status: false,
+        });
+    }
+
+    try {
+        const primaryAdminEmail = getPrimaryAdminEmail();
+        const dbUser = await userModel
+            .findById(req.user.id)
+            .select("email role isActive");
+        if (
+            !dbUser ||
+            dbUser.isActive === false ||
+            dbUser.role !== "admin" ||
+            dbUser.email !== primaryAdminEmail
+        ) {
+            return res.status(403).send({
+                msg: `Forbidden: only ${primaryAdminEmail} is authorized for admin actions`,
+                status: false,
+            });
+        }
+        next();
+    } catch (error) {
+        next(error);
+    }
+};
+
 const requireStaff = requireRoles("staff", "admin");
 
-module.exports = { verifyToken, requireAdmin, requireStaff, requireRoles };
+module.exports = {
+    verifyToken,
+    requireAdmin,
+    requirePrimaryAdmin: requireAdmin,
+    requireStaff,
+    requireRoles,
+    getPrimaryAdminEmail,
+};

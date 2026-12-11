@@ -17,12 +17,22 @@ require.cache[configPath] = {
 const app = require("../index");
 const bookingModel = require("../models/bookingModel");
 const roomModel = require("../models/roomModel");
+const userModel = require("../models/userModel");
 
 let server;
 let baseUrl;
 
 function signToken(role, id = "507f1f77bcf86cd799439011") {
     return jwt.sign({ id, role }, process.env.JWT_SECRET, { expiresIn: "1h" });
+}
+
+function makeFindByIdStub(mapById) {
+    return (id) => {
+        const doc = mapById[String(id)] || null;
+        const p = Promise.resolve(doc);
+        p.select = async () => doc;
+        return p;
+    };
 }
 
 test.before(async () => {
@@ -55,34 +65,92 @@ test("GET /nonexistent returns 404 JSON", async () => {
     assert.equal(body.status, false);
 });
 
-test("Protected endpoints enforce JWT and role-based access control", async () => {
-    // Missing token -> 401
-    const noAuth = await fetch(`${baseUrl}/user/profile`);
-    assert.equal(noAuth.status, 401);
+test("Protected endpoints enforce JWT and primary admin (admin@example.com) access", async () => {
+    const origFindById = userModel.findById;
+    const primaryAdminId = "507f1f77bcf86cd799439011";
+    const otherAdminId = "507f1f77bcf86cd799439022";
+    const targetUserId = "507f1f77bcf86cd799439033";
 
-    // Guest ("user") blocked from staff/admin routes -> 403
-    const userToken = signToken("user");
-    const userBookings = await fetch(`${baseUrl}/booking/allbookings`, {
-        headers: { Authorization: `Bearer ${userToken}` },
+    userModel.findById = makeFindByIdStub({
+        [primaryAdminId]: {
+            _id: primaryAdminId,
+            email: "admin@example.com",
+            role: "admin",
+            isActive: true,
+        },
+        [otherAdminId]: {
+            _id: otherAdminId,
+            email: "other@example.com",
+            role: "admin",
+            isActive: true,
+        },
+        [targetUserId]: {
+            _id: targetUserId,
+            email: "guest@example.com",
+            role: "user",
+            isActive: true,
+        },
     });
-    assert.equal(userBookings.status, 403);
 
-    // Staff blocked from admin-only health/room-create routes -> 403
-    const staffToken = signToken("staff");
-    const staffHealth = await fetch(`${baseUrl}/admin/health`, {
-        headers: { Authorization: `Bearer ${staffToken}` },
-    });
-    assert.equal(staffHealth.status, 403);
+    try {
+        // Missing token -> 401
+        const noAuth = await fetch(`${baseUrl}/user/profile`);
+        assert.equal(noAuth.status, 401);
 
-    // Admin allowed on /admin/health -> 200
-    const adminToken = signToken("admin");
-    const adminHealth = await fetch(`${baseUrl}/admin/health`, {
-        headers: { Authorization: `Bearer ${adminToken}` },
-    });
-    assert.equal(adminHealth.status, 200);
-    const healthJson = await adminHealth.json();
-    assert.equal(healthJson.status, true);
-    assert.equal(typeof healthJson.uptimeSeconds, "number");
+        // Guest ("user") blocked from staff/admin routes -> 403
+        const userToken = signToken("user");
+        const userBookings = await fetch(`${baseUrl}/booking/allbookings`, {
+            headers: { Authorization: `Bearer ${userToken}` },
+        });
+        assert.equal(userBookings.status, 403);
+
+        // Staff blocked from admin-only health/staff-create routes -> 403
+        const staffToken = signToken("staff");
+        const staffHealth = await fetch(`${baseUrl}/admin/health`, {
+            headers: { Authorization: `Bearer ${staffToken}` },
+        });
+        assert.equal(staffHealth.status, 403);
+
+        // Non-primary admin email blocked even with admin role -> 403
+        const otherAdminToken = signToken("admin", otherAdminId);
+        const otherAdminHealth = await fetch(`${baseUrl}/admin/health`, {
+            headers: { Authorization: `Bearer ${otherAdminToken}` },
+        });
+        assert.equal(otherAdminHealth.status, 403);
+
+        const otherStaffCreate = await fetch(`${baseUrl}/user/staff`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${otherAdminToken}`,
+            },
+            body: JSON.stringify({}),
+        });
+        assert.equal(otherStaffCreate.status, 403);
+
+        // Primary admin (admin@example.com) allowed on /admin/health -> 200
+        const adminToken = signToken("admin", primaryAdminId);
+        const adminHealth = await fetch(`${baseUrl}/admin/health`, {
+            headers: { Authorization: `Bearer ${adminToken}` },
+        });
+        assert.equal(adminHealth.status, 200);
+        const healthJson = await adminHealth.json();
+        assert.equal(healthJson.status, true);
+        assert.equal(typeof healthJson.uptimeSeconds, "number");
+
+        // Primary admin cannot promote another email to admin -> 403
+        const promoteOther = await fetch(`${baseUrl}/user/${targetUserId}/role`, {
+            method: "PATCH",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${adminToken}`,
+            },
+            body: JSON.stringify({ role: "admin" }),
+        });
+        assert.equal(promoteOther.status, 403);
+    } finally {
+        userModel.findById = origFindById;
+    }
 });
 
 test("Staff role can access /booking/allbookings", async () => {
