@@ -5,3 +5,6 @@ frontend/node_modules/
 backend/.env 
 frontend/.env
 .env.*.local
+.vercel
+backend/.vercel
+frontend/.vercel
