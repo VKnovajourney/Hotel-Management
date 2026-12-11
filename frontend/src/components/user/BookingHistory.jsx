@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import api, {
@@ -6,45 +6,40 @@ import api, {
   getAuthHeaders,
   getErrorMessage,
 } from "../../utils/api";
+import InvoiceModal from "../common/InvoiceModal";
 
 function BookingHistory() {
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [invoice, setInvoice] = useState(null);
 
-  useEffect(() => {
-    let active = true;
-    async function loadHistory() {
-      try {
-        const res = await api.get("/booking/mybookings", {
-          headers: getAuthHeaders(),
-        });
-        if (active) {
-          setBookings(Array.isArray(res.data) ? res.data : []);
-        }
-      } catch (error) {
-        if (active) {
-          toast.error(getErrorMessage(error, "Failed to load booking history"));
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
+  const loadHistory = useCallback(async () => {
+    try {
+      const res = await api.get("/booking/mybookings", {
+        headers: getAuthHeaders(),
+      });
+      setBookings(Array.isArray(res.data) ? res.data : []);
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Failed to load booking history"));
+    } finally {
+      setLoading(false);
     }
-    loadHistory();
-    return () => {
-      active = false;
-    };
   }, []);
 
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
+
   const stats = useMemo(() => {
-    const activeCount = bookings.filter((b) => b.status === "booked").length;
+    const activeCount = bookings.filter((b) =>
+      ["pending", "booked", "checked_in"].includes(b.status)
+    ).length;
     const cancelledCount = bookings.filter(
       (b) => b.status === "cancelled"
     ).length;
     const activeSpend = bookings
-      .filter((b) => b.status === "booked")
+      .filter((b) => b.status !== "cancelled")
       .reduce((sum, b) => sum + (Number(b.totalAmount) || 0), 0);
     return {
       total: bookings.length,
@@ -58,6 +53,31 @@ function BookingHistory() {
     if (statusFilter === "all") return bookings;
     return bookings.filter((b) => b.status === statusFilter);
   }, [bookings, statusFilter]);
+
+  const handleViewInvoice = async (bookingId) => {
+    try {
+      const res = await api.get(`/payment/invoice/${bookingId}`, {
+        headers: getAuthHeaders(),
+      });
+      setInvoice(res.data?.invoice || null);
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Unable to load invoice"));
+    }
+  };
+
+  const handleRefundRequest = async (bookingId) => {
+    try {
+      const res = await api.post(
+        `/booking/${bookingId}/refund-request`,
+        {},
+        { headers: getAuthHeaders() }
+      );
+      toast.success(res.data?.msg || "Refund requested");
+      await loadHistory();
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Unable to request refund"));
+    }
+  };
 
   return (
     <div className="container">
@@ -90,22 +110,20 @@ function BookingHistory() {
           <div className="stat-value">{stats.cancelledCount}</div>
         </div>
         <div className="stat-card">
-          <div className="stat-label">Active Total</div>
+          <div className="stat-label">Total Spend</div>
           <div className="stat-value">${stats.activeSpend}</div>
         </div>
       </div>
 
       <div className="tabs">
-        {["all", "booked", "cancelled"].map((status) => (
+        {["all", "booked", "checked_in", "checked_out", "cancelled"].map((status) => (
           <button
             key={status}
             type="button"
             className={`tab-btn ${statusFilter === status ? "active" : ""}`}
             onClick={() => setStatusFilter(status)}
           >
-            {status === "all"
-              ? "All"
-              : status.charAt(0).toUpperCase() + status.slice(1)}
+            {status.replace("_", " ")}
           </button>
         ))}
       </div>
@@ -123,10 +141,10 @@ function BookingHistory() {
                 <th>Type</th>
                 <th>Check-in</th>
                 <th>Check-out</th>
-                <th>Days</th>
                 <th>Total</th>
                 <th>Status</th>
-                <th>Booked On</th>
+                <th>Payment</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -136,26 +154,52 @@ function BookingHistory() {
                   <td>{booking.roomId?.roomType || "—"}</td>
                   <td>{formatDate(booking.fromDate)}</td>
                   <td>{formatDate(booking.toDate)}</td>
-                  <td>{booking.totalDays}</td>
                   <td>${booking.totalAmount}</td>
                   <td>
                     <span
                       className={`badge ${
-                        booking.status === "booked"
-                          ? "badge-success"
-                          : "badge-danger"
+                        booking.status === "cancelled"
+                          ? "badge-danger"
+                          : "badge-success"
                       }`}
                     >
                       {booking.status}
                     </span>
                   </td>
-                  <td>{formatDate(booking.createdAt)}</td>
+                  <td>
+                    <span className="badge badge-info">
+                      {booking.paymentStatus || "unpaid"}
+                    </span>
+                  </td>
+                  <td>
+                    <div style={{ display: "flex", gap: "0.4rem" }}>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => handleViewInvoice(booking._id)}
+                      >
+                        Invoice
+                      </button>
+                      {booking.status === "cancelled" &&
+                        booking.paymentStatus === "paid" && (
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => handleRefundRequest(booking._id)}
+                          >
+                            Request Refund
+                          </button>
+                        )}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+
+      <InvoiceModal invoice={invoice} onClose={() => setInvoice(null)} />
     </div>
   );
 }

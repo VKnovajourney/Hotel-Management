@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { FaCalendarPlus, FaUsers } from "react-icons/fa";
+import { FaCalendarPlus, FaStar, FaUsers } from "react-icons/fa";
 import { toast } from "react-toastify";
 import api, {
   getAuthHeaders,
@@ -11,6 +11,7 @@ import api, {
 import RoomImage from "../common/RoomImage";
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
+const PAGE_SIZE = 6;
 
 function UserHome() {
   const navigate = useNavigate();
@@ -21,11 +22,16 @@ function UserHome() {
   const [loading, setLoading] = useState(true);
   const [roomTypeFilter, setRoomTypeFilter] = useState("All");
   const [searchTerm, setSearchTerm] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [minGuests, setMinGuests] = useState("");
   const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [page, setPage] = useState(1);
 
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [fromDate, setFromDate] = useState(today);
   const [toDate, setToDate] = useState("");
+  const [guestsCount, setGuestsCount] = useState(1);
+  const [specialRequests, setSpecialRequests] = useState("");
   const [bookingLoading, setBookingLoading] = useState(false);
 
   useEffect(() => {
@@ -66,6 +72,12 @@ function UserHome() {
       if (onlyAvailable && !room.isAvailable) {
         return false;
       }
+      if (maxPrice !== "" && Number(room.price) > Number(maxPrice)) {
+        return false;
+      }
+      if (minGuests !== "" && Number(room.maxCount) < Number(minGuests)) {
+        return false;
+      }
       if (!query) return true;
       return (
         String(room.roomNumber).toLowerCase().includes(query) ||
@@ -73,7 +85,14 @@ function UserHome() {
         String(room.description).toLowerCase().includes(query)
       );
     });
-  }, [rooms, roomTypeFilter, onlyAvailable, searchTerm]);
+  }, [rooms, roomTypeFilter, onlyAvailable, maxPrice, minGuests, searchTerm]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRooms.length / PAGE_SIZE));
+  const paginatedRooms = useMemo(() => {
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredRooms.slice(start, start + PAGE_SIZE);
+  }, [filteredRooms, page, totalPages]);
 
   const stayCalculation = useMemo(() => {
     if (!selectedRoom || !fromDate || !toDate) {
@@ -99,6 +118,8 @@ function UserHome() {
     setSelectedRoom(room);
     setFromDate(today);
     setToDate("");
+    setGuestsCount(1);
+    setSpecialRequests("");
   };
 
   const closeBookingModal = () => {
@@ -123,6 +144,8 @@ function UserHome() {
           roomId: selectedRoom._id,
           fromDate,
           toDate,
+          guestsCount: Number(guestsCount) || 1,
+          specialRequests,
         },
         { headers: getAuthHeaders() }
       );
@@ -151,19 +174,25 @@ function UserHome() {
           <Link to="/booking-history" className="btn btn-outline">
             Booking History
           </Link>
+          <Link to="/guest-dashboard" className="btn btn-primary">
+            Guest Portal
+          </Link>
         </div>
       </div>
 
       <div className="card filter-bar">
-        <div className="form-group" style={{ flex: "1 1 220px" }}>
+        <div className="form-group" style={{ flex: "1 1 200px" }}>
           <label htmlFor="room-search">Search Rooms</label>
           <input
             id="room-search"
             type="text"
             className="form-control"
-            placeholder="Search by room number, type, or description..."
+            placeholder="Room number, type, or description..."
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setPage(1);
+            }}
           />
         </div>
 
@@ -173,7 +202,10 @@ function UserHome() {
             id="room-type-filter"
             className="form-control"
             value={roomTypeFilter}
-            onChange={(e) => setRoomTypeFilter(e.target.value)}
+            onChange={(e) => {
+              setRoomTypeFilter(e.target.value);
+              setPage(1);
+            }}
           >
             {roomTypes.map((type) => (
               <option key={type} value={type}>
@@ -183,11 +215,46 @@ function UserHome() {
           </select>
         </div>
 
+        <div className="form-group" style={{ width: "130px" }}>
+          <label htmlFor="max-price-filter">Max Price ($)</label>
+          <input
+            id="max-price-filter"
+            type="number"
+            min={1}
+            className="form-control"
+            placeholder="Any"
+            value={maxPrice}
+            onChange={(e) => {
+              setMaxPrice(e.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
+
+        <div className="form-group" style={{ width: "110px" }}>
+          <label htmlFor="min-guests-filter">Min Guests</label>
+          <input
+            id="min-guests-filter"
+            type="number"
+            min={1}
+            className="form-control"
+            placeholder="1+"
+            value={minGuests}
+            onChange={(e) => {
+              setMinGuests(e.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
+
         <label className="checkbox-row" style={{ marginBottom: "0.45rem" }}>
           <input
             type="checkbox"
             checked={onlyAvailable}
-            onChange={(e) => setOnlyAvailable(e.target.checked)}
+            onChange={(e) => {
+              setOnlyAvailable(e.target.checked);
+              setPage(1);
+            }}
           />
           Available only
         </label>
@@ -200,55 +267,99 @@ function UserHome() {
           No rooms match your current filters.
         </div>
       ) : (
-        <div className="grid-3">
-          {filteredRooms.map((room) => (
-            <article key={room._id} className="card room-card">
-              <RoomImage
-                key={room.imageUrls?.[0] || room._id}
-                src={room.imageUrls?.[0]}
-                alt={`Room ${room.roomNumber}`}
-                roomType={room.roomType}
-              />
+        <>
+          <div className="grid-3">
+            {paginatedRooms.map((room) => (
+              <article key={room._id} className="card room-card">
+                <RoomImage
+                  key={room.imageUrls?.[0] || room._id}
+                  src={room.imageUrls?.[0]}
+                  alt={`Room ${room.roomNumber}`}
+                  roomType={room.roomType}
+                />
 
-              <div className="room-body">
-                <div className="room-top">
-                  <div>
-                    <h3 style={{ marginBottom: "0.2rem" }}>
-                      Room {room.roomNumber}
-                    </h3>
-                    <span className="badge badge-neutral">{room.roomType}</span>
+                <div className="room-body">
+                  <div className="room-top">
+                    <div>
+                      <h3 style={{ marginBottom: "0.2rem" }}>
+                        Room {room.roomNumber}
+                      </h3>
+                      <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+                        <span className="badge badge-neutral">{room.roomType}</span>
+                        {room.reviewCount > 0 && (
+                          <span className="badge badge-warning">
+                            <FaStar style={{ marginRight: "0.2rem" }} />
+                            {room.averageRating} ({room.reviewCount})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <span
+                      className={`badge ${
+                        room.isAvailable ? "badge-success" : "badge-danger"
+                      }`}
+                    >
+                      {room.isAvailable ? "Available" : "Unavailable"}
+                    </span>
                   </div>
-                  <span
-                    className={`badge ${
-                      room.isAvailable ? "badge-success" : "badge-danger"
-                    }`}
-                  >
-                    {room.isAvailable ? "Available" : "Unavailable"}
-                  </span>
+
+                  <div className="room-meta">
+                    <span className="room-price">${room.price} / night</span>
+                    <span>
+                      <FaUsers /> Max {room.maxCount} guests
+                    </span>
+                  </div>
+
+                  <p className="room-desc">{room.description}</p>
+
+                  <div style={{ display: "flex", gap: "0.5rem" }}>
+                    <Link
+                      to={`/rooms/${room._id}`}
+                      className="btn btn-outline"
+                      style={{ flex: 1 }}
+                    >
+                      Details
+                    </Link>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{ flex: 1 }}
+                      disabled={!room.isAvailable}
+                      onClick={() => openBookingModal(room)}
+                    >
+                      <FaCalendarPlus />
+                      {room.isAvailable ? "Book" : "Unavailable"}
+                    </button>
+                  </div>
                 </div>
+              </article>
+            ))}
+          </div>
 
-                <div className="room-meta">
-                  <span className="room-price">${room.price} / night</span>
-                  <span>
-                    <FaUsers /> Max {room.maxCount} guests
-                  </span>
-                </div>
-
-                <p className="room-desc">{room.description}</p>
-
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={!room.isAvailable}
-                  onClick={() => openBookingModal(room)}
-                >
-                  <FaCalendarPlus />
-                  {room.isAvailable ? "Book Room" : "Unavailable"}
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
+          {totalPages > 1 && (
+            <div className="pagination-bar">
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </button>
+              <span>
+                Page {page} of {totalPages}
+              </span>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </>
       )}
 
       {selectedRoom && (
@@ -294,6 +405,32 @@ function UserHome() {
                     required
                   />
                 </div>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="book-guests">Guests</label>
+                <input
+                  id="book-guests"
+                  type="number"
+                  min={1}
+                  max={selectedRoom.maxCount}
+                  className="form-control"
+                  value={guestsCount}
+                  onChange={(e) => setGuestsCount(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="book-requests">Special Requests (optional)</label>
+                <input
+                  id="book-requests"
+                  type="text"
+                  className="form-control"
+                  placeholder="Early check-in, high floor..."
+                  value={specialRequests}
+                  onChange={(e) => setSpecialRequests(e.target.value)}
+                />
               </div>
 
               <div className="booking-summary">

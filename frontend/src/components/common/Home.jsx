@@ -163,12 +163,20 @@ function Home() {
 
                   <p className="room-desc">{room.description}</p>
 
-                  <Link
-                    to={user?.role === "user" ? "/user" : "/login"}
-                    className="btn btn-primary btn-sm"
-                  >
-                    {user?.role === "user" ? "Reserve Now" : "Login to Reserve"}
-                  </Link>
+                  <div style={{ display: "flex", gap: "0.5rem" }}>
+                    <Link
+                      to={`/rooms/${room._id}`}
+                      className="btn btn-outline btn-sm"
+                    >
+                      Details
+                    </Link>
+                    <Link
+                      to={user?.role === "user" ? "/user" : "/login"}
+                      className="btn btn-primary btn-sm"
+                    >
+                      {user?.role === "user" ? "Reserve Now" : "Login to Reserve"}
+                    </Link>
+                  </div>
                 </div>
               </article>
             ))}

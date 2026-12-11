@@ -31,6 +31,8 @@ function Login() {
 
       if (res.data?.user?.role === "admin") {
         navigate("/admin", { replace: true });
+      } else if (res.data?.user?.role === "staff") {
+        navigate("/staff", { replace: true });
       } else {
         navigate("/user", { replace: true });
       }

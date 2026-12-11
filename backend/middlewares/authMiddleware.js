@@ -16,11 +16,19 @@ const verifyToken = (req, res, next) => {
     }
 };
 
-const requireAdmin = (req, res, next) => {
-    if (!req.user || req.user.role !== "admin") {
-        return res.status(403).send({ msg: "Forbidden: admin access required", status: false });
-    }
-    next();
+const requireRoles = (...allowedRoles) => {
+    return (req, res, next) => {
+        if (!req.user || !allowedRoles.includes(req.user.role)) {
+            return res.status(403).send({
+                msg: `Forbidden: requires role (${allowedRoles.join(" or ")})`,
+                status: false,
+            });
+        }
+        next();
+    };
 };
 
-module.exports = { verifyToken, requireAdmin };
+const requireAdmin = requireRoles("admin");
+const requireStaff = requireRoles("staff", "admin");
+
+module.exports = { verifyToken, requireAdmin, requireStaff, requireRoles };

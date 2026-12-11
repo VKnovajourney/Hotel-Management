@@ -5,12 +5,21 @@ import api, {
   getAuthHeaders,
   getErrorMessage,
 } from "../../utils/api";
+import {
+  AdminAnalyticsTab,
+  AdminConfigTab,
+  AdminLogsTab,
+  AdminPaymentsTab,
+  AdminUsersTab,
+} from "./AdminOperationsTabs";
 
 const INITIAL_ROOM_FORM = {
   roomNumber: "",
   roomType: "Single",
   price: "",
   maxCount: "",
+  floor: "1",
+  amenities: "",
   description: "",
   imageUrls: "",
   isAvailable: true,
@@ -35,6 +44,8 @@ function buildRoomFormData(formValues, files) {
   formData.append("roomType", formValues.roomType);
   formData.append("price", String(parsedPrice));
   formData.append("maxCount", String(parsedMaxCount));
+  formData.append("floor", String(Number(formValues.floor) || 1));
+  formData.append("amenities", (formValues.amenities || "").trim());
   formData.append("description", formValues.description.trim());
   formData.append("isAvailable", String(formValues.isAvailable));
   formData.append("imageUrls", formValues.imageUrls.trim());
@@ -118,6 +129,37 @@ function RoomFormFields({
             value={formValues.maxCount}
             onChange={onChange}
             required
+          />
+        </div>
+      </div>
+
+      <div className="form-grid">
+        <div className="form-group">
+          <label htmlFor={`${idPrefix}-room-floor`}>Floor</label>
+          <input
+            id={`${idPrefix}-room-floor`}
+            type="number"
+            name="floor"
+            className="form-control"
+            min={1}
+            placeholder="1"
+            value={formValues.floor}
+            onChange={onChange}
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor={`${idPrefix}-room-amenities`}>
+            Amenities (comma-separated)
+          </label>
+          <input
+            id={`${idPrefix}-room-amenities`}
+            type="text"
+            name="amenities"
+            className="form-control"
+            placeholder="Wi-Fi, AC, Smart TV, Balcony"
+            value={formValues.amenities}
+            onChange={onChange}
           />
         </div>
       </div>
@@ -206,6 +248,13 @@ function AdminHome() {
   const [activeTab, setActiveTab] = useState("bookings");
   const [rooms, setRooms] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [logs, setLogs] = useState([]);
+  const [hotels, setHotels] = useState([]);
+  const [analytics, setAnalytics] = useState(null);
+  const [health, setHealth] = useState(null);
+  const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState(null);
 
@@ -223,14 +272,47 @@ function AdminHome() {
   const [deletingRoom, setDeletingRoom] = useState(null);
   const [deletingLoading, setDeletingLoading] = useState(false);
 
+  const [seasonalRoom, setSeasonalRoom] = useState(null);
+  const [seasonalRule, setSeasonalRule] = useState({
+    label: "Peak Season",
+    startDate: "",
+    endDate: "",
+    pricePerNight: "",
+  });
+
   const fetchAdminData = useCallback(async () => {
-    const [roomsRes, bookingsRes] = await Promise.all([
+    const headers = getAuthHeaders();
+    const [
+      roomsRes,
+      bookingsRes,
+      usersRes,
+      paymentsRes,
+      logsRes,
+      hotelsRes,
+      analyticsRes,
+      healthRes,
+      configRes,
+    ] = await Promise.all([
       api.get("/room/getallrooms"),
-      api.get("/booking/allbookings", { headers: getAuthHeaders() }),
+      api.get("/booking/allbookings", { headers }),
+      api.get("/user/all", { headers }),
+      api.get("/payment/all", { headers }),
+      api.get("/admin/logs?limit=50", { headers }),
+      api.get("/hotel"),
+      api.get("/admin/analytics", { headers }),
+      api.get("/admin/health", { headers }),
+      api.get("/admin/config", { headers }),
     ]);
     return {
       rooms: Array.isArray(roomsRes.data) ? roomsRes.data : [],
       bookings: Array.isArray(bookingsRes.data) ? bookingsRes.data : [],
+      users: Array.isArray(usersRes.data) ? usersRes.data : [],
+      payments: Array.isArray(paymentsRes.data) ? paymentsRes.data : [],
+      logs: Array.isArray(logsRes.data?.logs) ? logsRes.data.logs : [],
+      hotels: Array.isArray(hotelsRes.data) ? hotelsRes.data : [],
+      analytics: analyticsRes.data || null,
+      health: healthRes.data || null,
+      config: configRes.data?.config || null,
     };
   }, []);
 
@@ -242,6 +324,13 @@ function AdminHome() {
         if (active) {
           setRooms(data.rooms);
           setBookings(data.bookings);
+          setUsers(data.users);
+          setPayments(data.payments);
+          setLogs(data.logs);
+          setHotels(data.hotels);
+          setAnalytics(data.analytics);
+          setHealth(data.health);
+          setConfig(data.config);
         }
       } catch (error) {
         if (active) {
@@ -265,6 +354,13 @@ function AdminHome() {
       const data = await fetchAdminData();
       setRooms(data.rooms);
       setBookings(data.bookings);
+      setUsers(data.users);
+      setPayments(data.payments);
+      setLogs(data.logs);
+      setHotels(data.hotels);
+      setAnalytics(data.analytics);
+      setHealth(data.health);
+      setConfig(data.config);
     } catch (error) {
       toast.error(getErrorMessage(error, "Failed to load admin data"));
     } finally {
@@ -337,6 +433,8 @@ function AdminHome() {
       roomType: room.roomType || "Single",
       price: String(room.price ?? ""),
       maxCount: String(room.maxCount ?? ""),
+      floor: String(room.floor ?? 1),
+      amenities: Array.isArray(room.amenities) ? room.amenities.join(", ") : "",
       description: room.description || "",
       imageUrls: Array.isArray(room.imageUrls) ? room.imageUrls.join(", ") : "",
       isAvailable: Boolean(room.isAvailable),
@@ -470,14 +568,14 @@ function AdminHome() {
           className={`tab-btn ${activeTab === "bookings" ? "active" : ""}`}
           onClick={() => setActiveTab("bookings")}
         >
-          All Bookings ({bookings.length})
+          Bookings ({bookings.length})
         </button>
         <button
           type="button"
           className={`tab-btn ${activeTab === "rooms" ? "active" : ""}`}
           onClick={() => setActiveTab("rooms")}
         >
-          All Rooms ({rooms.length})
+          Rooms ({rooms.length})
         </button>
         <button
           type="button"
@@ -485,6 +583,41 @@ function AdminHome() {
           onClick={() => setActiveTab("add-room")}
         >
           + Add Room
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "analytics" ? "active" : ""}`}
+          onClick={() => setActiveTab("analytics")}
+        >
+          Analytics
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "users" ? "active" : ""}`}
+          onClick={() => setActiveTab("users")}
+        >
+          Users & Staff ({users.length})
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "payments" ? "active" : ""}`}
+          onClick={() => setActiveTab("payments")}
+        >
+          Payments ({payments.length})
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "logs" ? "active" : ""}`}
+          onClick={() => setActiveTab("logs")}
+        >
+          Audit Logs
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "config" ? "active" : ""}`}
+          onClick={() => setActiveTab("config")}
+        >
+          Hotels & Config
         </button>
       </div>
 
@@ -613,6 +746,13 @@ function AdminHome() {
                           </button>
                           <button
                             type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => setSeasonalRoom(room)}
+                          >
+                            Pricing
+                          </button>
+                          <button
+                            type="button"
                             className="btn btn-danger btn-sm"
                             onClick={() => setDeletingRoom(room)}
                           >
@@ -660,6 +800,149 @@ function AdminHome() {
               {submittingRoom ? "Adding Room..." : "Add Room"}
             </button>
           </form>
+        </div>
+      )}
+
+      {activeTab === "analytics" && (
+        <AdminAnalyticsTab analytics={analytics} health={health} />
+      )}
+
+      {activeTab === "users" && (
+        <AdminUsersTab users={users} onRefresh={handleRefresh} />
+      )}
+
+      {activeTab === "payments" && (
+        <AdminPaymentsTab payments={payments} onRefresh={handleRefresh} />
+      )}
+
+      {activeTab === "logs" && <AdminLogsTab logs={logs} />}
+
+      {activeTab === "config" && (
+        <AdminConfigTab
+          hotels={hotels}
+          config={config}
+          onRefresh={handleRefresh}
+        />
+      )}
+
+      {seasonalRoom && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-card">
+            <h2>Seasonal Pricing — Room {seasonalRoom.roomNumber}</h2>
+            {(seasonalRoom.seasonalPricing || []).map((rule, idx) => (
+              <div key={idx} className="notification-item">
+                <div>
+                  <strong>{rule.label}</strong> — ${rule.pricePerNight}/night
+                  <div>
+                    <small>
+                      {formatDate(rule.startDate)} to {formatDate(rule.endDate)}
+                    </small>
+                  </div>
+                </div>
+              </div>
+            ))}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  const nextRules = [
+                    ...(seasonalRoom.seasonalPricing || []),
+                    {
+                      ...seasonalRule,
+                      pricePerNight: Number(seasonalRule.pricePerNight),
+                    },
+                  ];
+                  const res = await api.patch(
+                    `/room/${seasonalRoom._id}/seasonal-pricing`,
+                    { seasonalPricing: nextRules },
+                    { headers: getAuthHeaders() }
+                  );
+                  toast.success(res.data?.msg || "Seasonal pricing saved");
+                  setSeasonalRoom(null);
+                  setSeasonalRule({
+                    label: "Peak Season",
+                    startDate: "",
+                    endDate: "",
+                    pricePerNight: "",
+                  });
+                  await handleRefresh();
+                } catch (err) {
+                  toast.error(getErrorMessage(err, "Failed to update pricing"));
+                }
+              }}
+            >
+              <div className="form-group">
+                <label htmlFor="sp-label">Season Label</label>
+                <input
+                  id="sp-label"
+                  type="text"
+                  className="form-control"
+                  value={seasonalRule.label}
+                  onChange={(e) =>
+                    setSeasonalRule((p) => ({ ...p, label: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+              <div className="form-grid">
+                <div className="form-group">
+                  <label htmlFor="sp-start">Start Date</label>
+                  <input
+                    id="sp-start"
+                    type="date"
+                    className="form-control"
+                    value={seasonalRule.startDate}
+                    onChange={(e) =>
+                      setSeasonalRule((p) => ({ ...p, startDate: e.target.value }))
+                    }
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="sp-end">End Date</label>
+                  <input
+                    id="sp-end"
+                    type="date"
+                    className="form-control"
+                    value={seasonalRule.endDate}
+                    onChange={(e) =>
+                      setSeasonalRule((p) => ({ ...p, endDate: e.target.value }))
+                    }
+                    required
+                  />
+                </div>
+              </div>
+              <div className="form-group">
+                <label htmlFor="sp-price">Price per Night ($)</label>
+                <input
+                  id="sp-price"
+                  type="number"
+                  min={1}
+                  className="form-control"
+                  value={seasonalRule.pricePerNight}
+                  onChange={(e) =>
+                    setSeasonalRule((p) => ({
+                      ...p,
+                      pricePerNight: e.target.value,
+                    }))
+                  }
+                  required
+                />
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.65rem" }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setSeasonalRoom(null)}
+                >
+                  Close
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  Add Rule
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

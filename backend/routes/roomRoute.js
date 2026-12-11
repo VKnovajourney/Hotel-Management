@@ -5,7 +5,9 @@ const mongoose = require("mongoose");
 const multer = require("multer");
 const roomModel = require("../models/roomModel");
 const bookingModel = require("../models/bookingModel");
-const { verifyToken, requireAdmin } = require("../middlewares/authMiddleware");
+const reviewModel = require("../models/reviewModel");
+const { verifyToken, requireAdmin, requireStaff } = require("../middlewares/authMiddleware");
+const { logActivity } = require("../utils/auditLogger");
 
 const router = express.Router();
 
@@ -54,6 +56,16 @@ function parseImageUrls(imageUrls) {
     return [];
 }
 
+function parseAmenities(amenities) {
+    if (Array.isArray(amenities)) {
+        return amenities.map((a) => String(a).trim()).filter(Boolean);
+    }
+    if (typeof amenities === "string" && amenities.trim()) {
+        return amenities.split(",").map((a) => a.trim()).filter(Boolean);
+    }
+    return [];
+}
+
 function buildRoomPayload(req) {
     const {
         roomNumber,
@@ -63,6 +75,11 @@ function buildRoomPayload(req) {
         description,
         imageUrls,
         isAvailable,
+        floor,
+        amenities,
+        housekeepingStatus,
+        hotelId,
+        categoryId,
     } = req.body;
 
     const parsedUrls = parseImageUrls(imageUrls);
@@ -75,7 +92,7 @@ function buildRoomPayload(req) {
             ? true
             : isAvailable === true || isAvailable === "true";
 
-    return {
+    const payload = {
         roomNumber,
         roomType,
         price: Number(price),
@@ -84,6 +101,14 @@ function buildRoomPayload(req) {
         imageUrls: [...uploadedUrls, ...parsedUrls],
         isAvailable: parsedIsAvailable,
     };
+
+    if (floor !== undefined && floor !== "") payload.floor = Number(floor);
+    if (amenities !== undefined) payload.amenities = parseAmenities(amenities);
+    if (housekeepingStatus) payload.housekeepingStatus = housekeepingStatus;
+    if (hotelId && mongoose.Types.ObjectId.isValid(hotelId)) payload.hotelId = hotelId;
+    if (categoryId && mongoose.Types.ObjectId.isValid(categoryId)) payload.categoryId = categoryId;
+
+    return payload;
 }
 
 function handleRoomError(res, error) {
@@ -110,6 +135,15 @@ router.post(
             const payload = buildRoomPayload(req);
             const newRoom = new roomModel(payload);
             const room = await newRoom.save();
+            await logActivity({
+                actorId: req.user.id,
+                actorRole: req.user.role,
+                action: "ROOM_CREATED",
+                resourceType: "room",
+                resourceId: room._id,
+                details: { roomNumber: room.roomNumber, roomType: room.roomType },
+                req,
+            });
             res.status(201).send(room);
         } catch (error) {
             handleRoomError(res, error);
@@ -157,8 +191,26 @@ router.patch(
             if (req.body.imageUrls !== undefined || (req.files && req.files.length > 0)) {
                 existingRoom.imageUrls = payload.imageUrls;
             }
+            if (req.body.floor !== undefined) {
+                existingRoom.floor = payload.floor;
+            }
+            if (req.body.amenities !== undefined) {
+                existingRoom.amenities = payload.amenities;
+            }
+            if (req.body.housekeepingStatus !== undefined) {
+                existingRoom.housekeepingStatus = payload.housekeepingStatus;
+            }
 
             const updatedRoom = await existingRoom.save();
+            await logActivity({
+                actorId: req.user.id,
+                actorRole: req.user.role,
+                action: "ROOM_UPDATED",
+                resourceType: "room",
+                resourceId: updatedRoom._id,
+                details: { roomNumber: updatedRoom.roomNumber },
+                req,
+            });
             res.status(200).send({
                 msg: "Room updated successfully",
                 status: true,
@@ -205,14 +257,224 @@ router.delete("/deleteroom/:id", verifyToken, requireAdmin, async (req, res) => 
     }
 });
 
-// Get All Rooms
+// Get All Rooms (supports optional filters & pagination; returns array by default for compatibility)
 router.get("/getallrooms", async (req, res) => {
     try {
-        const rooms = await roomModel.find({});
+        const {
+            roomType,
+            search,
+            onlyAvailable,
+            minPrice,
+            maxPrice,
+            minGuests,
+            housekeepingStatus,
+            fromDate,
+            toDate,
+            paginated,
+            page = 1,
+            limit = 12,
+        } = req.query;
+
+        const filter = {};
+        if (roomType && roomType !== "All") {
+            filter.roomType = roomType;
+        }
+        if (onlyAvailable === "true") {
+            filter.isAvailable = true;
+        }
+        if (housekeepingStatus) {
+            filter.housekeepingStatus = housekeepingStatus;
+        }
+        if (minPrice !== undefined || maxPrice !== undefined) {
+            filter.price = {};
+            if (minPrice !== undefined && minPrice !== "") filter.price.$gte = Number(minPrice);
+            if (maxPrice !== undefined && maxPrice !== "") filter.price.$lte = Number(maxPrice);
+        }
+        if (minGuests !== undefined && minGuests !== "") {
+            filter.maxCount = { $gte: Number(minGuests) };
+        }
+        if (search && String(search).trim()) {
+            const regex = new RegExp(String(search).trim(), "i");
+            filter.$or = [{ roomNumber: regex }, { roomType: regex }, { description: regex }];
+        }
+
+        // Exclude rooms that have overlapping active bookings if date range is provided
+        if (fromDate && toDate) {
+            const from = new Date(fromDate);
+            const to = new Date(toDate);
+            if (!Number.isNaN(from.getTime()) && !Number.isNaN(to.getTime()) && to > from) {
+                const overlapping = await bookingModel
+                    .find({
+                        status: { $in: ["booked", "checked_in"] },
+                        fromDate: { $lt: to },
+                        toDate: { $gt: from },
+                    })
+                    .distinct("roomId");
+                if (overlapping.length > 0) {
+                    filter._id = { $nin: overlapping };
+                }
+            }
+        }
+
+        if (paginated === "true") {
+            const pageNum = Math.max(1, Number(page) || 1);
+            const limitNum = Math.min(50, Math.max(1, Number(limit) || 12));
+            const [rooms, total] = await Promise.all([
+                roomModel
+                    .find(filter)
+                    .sort({ roomNumber: 1 })
+                    .skip((pageNum - 1) * limitNum)
+                    .limit(limitNum),
+                roomModel.countDocuments(filter),
+            ]);
+            return res.status(200).send({
+                rooms,
+                pagination: {
+                    total,
+                    page: pageNum,
+                    limit: limitNum,
+                    totalPages: Math.max(1, Math.ceil(total / limitNum)),
+                },
+            });
+        }
+
+        const rooms = await roomModel.find(filter).sort({ roomNumber: 1 });
         res.status(200).send(rooms);
     } catch (error) {
         console.error(error);
         res.status(500).send({ msg: "Internal server error", status: false });
+    }
+});
+
+// Staff/Admin: update room housekeeping or operational status
+router.patch("/:id/housekeeping", verifyToken, requireStaff, async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { housekeepingStatus, isAvailable } = req.body;
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).send({ msg: "Invalid room id", status: false });
+        }
+        if (
+            housekeepingStatus &&
+            !["clean", "dirty", "cleaning", "maintenance"].includes(housekeepingStatus)
+        ) {
+            return res.status(400).send({ msg: "Invalid housekeeping status", status: false });
+        }
+
+        const room = await roomModel.findById(id);
+        if (!room) {
+            return res.status(404).send({ msg: "Room not found", status: false });
+        }
+
+        if (housekeepingStatus) {
+            room.housekeepingStatus = housekeepingStatus;
+        }
+        if (isAvailable !== undefined) {
+            room.isAvailable = Boolean(isAvailable);
+        }
+        await room.save();
+
+        await logActivity({
+            actorId: req.user.id,
+            actorRole: req.user.role,
+            action: "ROOM_HOUSEKEEPING_UPDATED",
+            resourceType: "room",
+            resourceId: room._id,
+            details: { housekeepingStatus: room.housekeepingStatus, isAvailable: room.isAvailable },
+            req,
+        });
+
+        res.status(200).send({
+            msg: "Room status updated",
+            status: true,
+            room,
+        });
+    } catch (error) {
+        handleRoomError(res, error);
+    }
+});
+
+// Admin: manage seasonal pricing rules on a room
+router.patch("/:id/seasonal-pricing", verifyToken, requireAdmin, async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { seasonalPricing } = req.body;
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).send({ msg: "Invalid room id", status: false });
+        }
+        if (!Array.isArray(seasonalPricing)) {
+            return res.status(400).send({ msg: "seasonalPricing must be an array", status: false });
+        }
+
+        const room = await roomModel.findById(id);
+        if (!room) {
+            return res.status(404).send({ msg: "Room not found", status: false });
+        }
+
+        room.seasonalPricing = seasonalPricing.map((rule) => ({
+            label: String(rule.label || "Seasonal Rate").trim(),
+            startDate: new Date(rule.startDate),
+            endDate: new Date(rule.endDate),
+            pricePerNight: Number(rule.pricePerNight),
+        }));
+        await room.save();
+
+        await logActivity({
+            actorId: req.user.id,
+            actorRole: req.user.role,
+            action: "ROOM_SEASONAL_PRICING_UPDATED",
+            resourceType: "room",
+            resourceId: room._id,
+            details: { rulesCount: room.seasonalPricing.length },
+            req,
+        });
+
+        res.status(200).send({
+            msg: "Seasonal pricing updated",
+            status: true,
+            room,
+        });
+    } catch (error) {
+        handleRoomError(res, error);
+    }
+});
+
+// Get single room details with reviews and reserved date ranges
+router.get("/:id", async (req, res) => {
+    try {
+        const { id } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).send({ msg: "Invalid room id", status: false });
+        }
+
+        const room = await roomModel.findById(id).populate("hotelId", "name city country");
+        if (!room) {
+            return res.status(404).send({ msg: "Room not found", status: false });
+        }
+
+        const [reviews, bookedDates] = await Promise.all([
+            reviewModel
+                .find({ roomId: id })
+                .populate("userId", "name")
+                .sort({ createdAt: -1 })
+                .limit(20),
+            bookingModel
+                .find({
+                    roomId: id,
+                    status: { $in: ["booked", "checked_in"] },
+                    toDate: { $gte: new Date() },
+                })
+                .select("fromDate toDate status -_id"),
+        ]);
+
+        res.status(200).send({
+            status: true,
+            room,
+            reviews,
+            bookedDates,
+        });
+    } catch (error) {
+        handleRoomError(res, error);
     }
 });
 

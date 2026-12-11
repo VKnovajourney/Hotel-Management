@@ -24,7 +24,7 @@ const UserSchema = new mongoose.Schema(
         },
         role: {
             type: String,
-            enum: ["user", "admin"],
+            enum: ["user", "staff", "admin"],
             default: "user",
             required: true,
         },
@@ -35,6 +35,31 @@ const UserSchema = new mongoose.Schema(
             lowercase: true,
             trim: true,
         },
+        isActive: {
+            type: Boolean,
+            default: true,
+        },
+        isEmailVerified: {
+            type: Boolean,
+            default: false,
+        },
+        emailVerificationTokenHash: {
+            type: String,
+        },
+        emailVerificationExpires: {
+            type: Date,
+        },
+        preferences: {
+            theme: {
+                type: String,
+                enum: ["light", "dark"],
+                default: "light",
+            },
+            emailNotifications: {
+                type: Boolean,
+                default: true,
+            },
+        },
         resetPasswordTokenHash: {
             type: String,
         },
@@ -44,5 +69,8 @@ const UserSchema = new mongoose.Schema(
     },
     { timestamps: true }
 );
+
+UserSchema.index({ role: 1, isActive: 1 });
+UserSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model("user", UserSchema);

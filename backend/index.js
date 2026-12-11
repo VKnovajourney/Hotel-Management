@@ -5,9 +5,16 @@ const fs = require("fs");
 require("dotenv").config();
 
 const connectDB = require("./config");
+const { securityHeaders, sanitizeRequest } = require("./middlewares/securityMiddleware");
 const userRoute = require("./routes/userRoute");
 const roomRoute = require("./routes/roomRoute");
 const bookingRoute = require("./routes/bookingRoute");
+const paymentRoute = require("./routes/paymentRoute");
+const reviewRoute = require("./routes/reviewRoute");
+const notificationRoute = require("./routes/notificationRoute");
+const serviceRoute = require("./routes/serviceRoute");
+const hotelRoute = require("./routes/hotelRoute");
+const adminRoute = require("./routes/adminRoute");
 
 const app = express();
 const PORT = process.env.PORT || 8000;
@@ -19,7 +26,9 @@ if (!fs.existsSync(uploadsDir)) {
     fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
-app.use(express.json());
+app.use(securityHeaders);
+app.use(express.json({ limit: "2mb" }));
+app.use(sanitizeRequest);
 app.use(cors());
 app.use("/uploads", express.static(uploadsDir));
 
@@ -45,6 +54,12 @@ app.use(async (req, res, next) => {
 app.use("/user", userRoute);
 app.use("/room", roomRoute);
 app.use("/booking", bookingRoute);
+app.use("/payment", paymentRoute);
+app.use("/review", reviewRoute);
+app.use("/notification", notificationRoute);
+app.use("/service", serviceRoute);
+app.use("/hotel", hotelRoute);
+app.use("/admin", adminRoute);
 
 // 404 handler
 app.use((req, res) => {
