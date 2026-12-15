@@ -2,7 +2,7 @@ const jwt = require("jsonwebtoken");
 const userModel = require("../models/userModel");
 
 function getPrimaryAdminEmail() {
-    return (process.env.PRIMARY_ADMIN_EMAIL || "admin@example.com")
+    return (process.env.PRIMARY_ADMIN_EMAIL || "sahu.vaishnavi200@gmail.com" || "yuvraj.nikhil.yashoda@hmail.com")
         .trim()
         .toLowerCase();
 }
